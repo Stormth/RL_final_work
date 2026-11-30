@@ -42,6 +42,29 @@ DECISION_GUIDE = """
 """
 
 
+def _resolve_model(model: str) -> str:
+    """本地路径必须真的含 config.json；否则当 hub repo id 处理。
+
+    ``--model .`` 这类误传会让 transformers 抛一个和 tokenizer 有关的、
+    完全误导人的错误，所以在入口处拦掉。
+    """
+    path = Path(model).expanduser()
+    if path.exists():
+        if not path.is_dir() or not (path / "config.json").exists():
+            raise SystemExit(
+                f"[错误] {model} 不是 HuggingFace 模型目录（缺少 config.json）。\n"
+                "  本地模型应形如 models/qwen1.5b/config.json；\n"
+                "  也可以用 hub id：Qwen/Qwen2.5-Coder-1.5B-Instruct"
+            )
+        return str(path)
+    if model in {".", "..", ""} or model.startswith(("/", "~", "./", "../")):
+        raise SystemExit(
+            f"[错误] 模型路径不存在: {model!r}\n"
+            "  先确认 $MODEL 变量拿到了值（echo \"$MODEL\"），再检查目录是否存在。"
+        )
+    return model
+
+
 def _judge_all(
     records: list[dict[str, Any]],
     generated: list[list[str]],
@@ -104,12 +127,13 @@ def _generate_hf(
     except ImportError as exc:  # pragma: no cover
         raise SystemExit(f"缺少依赖: {exc}\n请先 pip install -e '.[train]'")
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
+    model_path = _resolve_model(args.model)
+    tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "left"
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, torch_dtype=torch.bfloat16, device_map="auto", trust_remote_code=True
+        model_path, torch_dtype=torch.bfloat16, device_map="auto", trust_remote_code=True
     )
     model.eval()
 
@@ -166,8 +190,9 @@ def _generate_vllm(
     except ImportError as exc:  # pragma: no cover
         raise SystemExit(f"缺少 vLLM: {exc}")
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
-    llm = LLM(model=args.model, dtype="bfloat16", max_model_len=args.max_prompt_tokens + args.max_new_tokens)
+    model_path = _resolve_model(args.model)
+    tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
+    llm = LLM(model=model_path, dtype="bfloat16", max_model_len=args.max_prompt_tokens + args.max_new_tokens)
     params = SamplingParams(
         n=n if args.temperature > 0 else 1,
         temperature=max(args.temperature, 1e-5),
