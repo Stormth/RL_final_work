@@ -35,8 +35,11 @@ MAX_REPR = 300
 def extract_code(text: str) -> str:
     """从模型输出里取出代码块；取最后一个（模型常在前面先给一段错解）。"""
     blocks = _CODE_FENCE.findall(text or "")
+    for block in reversed(blocks):
+        if block.strip():
+            return block.strip() + "\n"
     if blocks:
-        return blocks[-1].strip() + "\n"
+        return ""
     cleaned = (text or "").strip()
     if not cleaned:
         return ""

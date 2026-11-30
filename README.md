@@ -47,16 +47,6 @@ python scripts/env_check.py      # 看 CUDA / 显存 / 沙箱是否正常
 python scripts/fetch_all.py      # 拉取 + 合并 + 清洗 + 切分，一步到位
 ```
 
-**如果集群连不上 huggingface（国内很常见，但 github 通常能通）**，直接用仓库自带的离线包：
-
-```bash
-tar xzf offline_bundle.tgz        # 解出 data/cache/{old,new}.jsonl + 修好的脚本
-python scripts/fetch_all.py --offline
-```
-
-> `offline_bundle.tgz` 是 600 道题的原始缓存（3MB），只为绕过无外网环境；数据集为 Apache-2.0。
-> 能用 `fetch_all.py` 联网拉取后，这个包可以删掉。
-
 集群 GPU 节点常常没有外网，两种办法：
 
 ```bash
@@ -100,6 +90,19 @@ python -m rl_algo.eval.baseline --data data/processed/train.jsonl \
 
 看 `results/base-1.5b-test/summary.md` 里的 `pass@1` / `pass@8` / `format_rate`，按里面的"怎么解读"表决定下一步。
 
+### 3.5 SFT 冷启动（GRPO 的前置步骤）
+
+裸模型 pass@1 只有个位数，GRPO 的 group 里约一半全是错解、没有梯度。先用参考解做 1 epoch SFT：
+
+```bash
+python -m rl_algo.train.sft --data data/processed/train.jsonl \
+    --model ./models/qwen1.5b --output outputs/sft --epochs 1 --merge
+python -m rl_algo.eval.baseline --data data/processed/test.jsonl \
+    --model outputs/sft-merged --samples 8 --out results/sft-1.5b
+```
+
+`--merge` 会把 LoRA 合并成完整模型，这样 `baseline.py` 可以直接评测，不用改代码。
+
 ### 4. 训练（A6000）
 
 ```bash
@@ -138,7 +141,7 @@ sbatch scripts/job.sbatch python -m rl_algo.train.grpo_single_turn \
 │   ├── env/          # sandbox.py / judge.py / prompts.py
 │   ├── data/         # fetch.py / prepare.py
 │   ├── eval/         # metrics.py / baseline.py
-│   └── train/        # rewards.py / grpo_single_turn.py
+│   └── train/        # sft.py / rewards.py / grpo_single_turn.py
 ├── scripts/          # fetch_all / env_check / selftest / job.sbatch
 └── tests/            # 41 项离线单测
 ```
