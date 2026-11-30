@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from rl_algo.data.fetch import fetch_rows, save_jsonl, trim_columns  # noqa: E402
-from rl_algo.data.prepare import build_datasets  # noqa: E402
+from rl_algo.data.prepare import DEFAULT_TEST_AFTER, build_datasets  # noqa: E402
 
 DEFAULT_OLD = (400, 0)
 DEFAULT_NEW = (200, 2441)
@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--old-limit", type=int, default=DEFAULT_OLD[0])
     parser.add_argument("--new-limit", type=int, default=DEFAULT_NEW[0])
     parser.add_argument("--new-offset", type=int, default=DEFAULT_NEW[1])
-    parser.add_argument("--test-after", default="2024-01-01")
+    parser.add_argument("--test-after", default=DEFAULT_TEST_AFTER)
     parser.add_argument("--case-timeout", type=float, default=3.0, help="参考解自检的单例超时(秒)")
     parser.add_argument("--no-reference-check", action="store_true")
     parser.add_argument("--max-train", type=int, default=None)

@@ -8,6 +8,7 @@ datasets-server 的 HTTP 接口更稳定、零依赖，也便于把原始数据�
 
 from __future__ import annotations
 
+import gzip
 import json
 import time
 import urllib.parse
@@ -100,7 +101,10 @@ def save_jsonl(rows: Iterable[dict[str, Any]], path: str | Path) -> int:
 
 
 def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
-    with Path(path).open("r", encoding="utf-8") as handle:
+    """支持 ``.jsonl`` 与 ``.jsonl.gz``（完整数据集压缩后才好走 git 传输）。"""
+    path = Path(path)
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as handle:  # type: ignore[operator]
         return [json.loads(line) for line in handle if line.strip()]
 
 
