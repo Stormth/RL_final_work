@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="data/processed")
     parser.add_argument("--test-after", default="2025-01-01", help="晚于此日期的题进测试集")
     parser.add_argument("--max-train", type=int, default=None)
+    parser.add_argument("--case-timeout", type=float, default=3.0, help="参考解自检的单例超时(秒)")
     parser.add_argument("--no-reference-check", action="store_true", help="跳过参考解自检（不建议）")
     parser.add_argument("--pass-rates", default=None, help="难度校准用的 {task_id: p} JSON")
     parser.add_argument("--low", type=float, default=0.1)
@@ -36,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
         args.raw,
         args.out,
         check_reference=not args.no_reference_check,
+        case_timeout_s=args.case_timeout,
         test_after=args.test_after,
         max_train=args.max_train,
         pass_rates=pass_rates,

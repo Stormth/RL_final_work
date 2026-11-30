@@ -25,6 +25,7 @@ from typing import Any
 
 from rl_algo.data.fetch import load_jsonl
 from rl_algo.env.prompts import extract_code
+from rl_algo.train._compat import drop_unsupported
 
 REQUIRED = ("task_id", "prompt", "completion")
 
@@ -153,21 +154,22 @@ def train(args: argparse.Namespace) -> int:
     )
     model.print_trainable_parameters()
 
-    training_args = TrainingArguments(
-        output_dir=args.output,
-        num_train_epochs=args.epochs,
-        per_device_train_batch_size=args.batch_size,
-        gradient_accumulation_steps=args.grad_accum,
-        learning_rate=args.lr,
-        lr_scheduler_type="cosine",
-        warmup_ratio=0.03,
-        bf16=True,
-        logging_steps=5,
-        save_strategy="no",
-        report_to="none",
-        gradient_checkpointing=True,
-        seed=args.seed,
-    )
+    desired = {
+        "output_dir": args.output,
+        "num_train_epochs": args.epochs,
+        "per_device_train_batch_size": args.batch_size,
+        "gradient_accumulation_steps": args.grad_accum,
+        "learning_rate": args.lr,
+        "lr_scheduler_type": "cosine",
+        "warmup_ratio": 0.03,
+        "bf16": True,
+        "logging_steps": 5,
+        "save_strategy": "no",
+        "report_to": "none",
+        "gradient_checkpointing": True,
+        "seed": args.seed,
+    }
+    training_args = TrainingArguments(**drop_unsupported(TrainingArguments, desired, label="TrainingArguments"))
     trainer = Trainer(
         model=model,
         args=training_args,

@@ -72,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--new-limit", type=int, default=DEFAULT_NEW[0])
     parser.add_argument("--new-offset", type=int, default=DEFAULT_NEW[1])
     parser.add_argument("--test-after", default="2024-01-01")
+    parser.add_argument("--case-timeout", type=float, default=3.0, help="参考解自检的单例超时(秒)")
     parser.add_argument("--no-reference-check", action="store_true")
     parser.add_argument("--max-train", type=int, default=None)
     parser.add_argument("--pass-rates", default=None)
@@ -106,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         raw_path,
         args.out,
         check_reference=not args.no_reference_check,
+        case_timeout_s=args.case_timeout,
         test_after=args.test_after,
         max_train=args.max_train,
         pass_rates=pass_rates,

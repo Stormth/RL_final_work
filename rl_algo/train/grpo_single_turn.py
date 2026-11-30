@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from rl_algo.data.fetch import load_jsonl
+from rl_algo.train._compat import filtered_kwargs
 from rl_algo.train.rewards import build_suite
 
 
@@ -35,16 +36,6 @@ def _load_records(path: str) -> list[dict[str, Any]]:
     if not records:
         raise SystemExit(f"数据集为空: {path}")
     return records
-
-
-def _filtered_kwargs(target: Any, desired: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    try:
-        allowed = set(inspect.signature(target).parameters)
-    except (TypeError, ValueError):  # pragma: no cover
-        return desired, []
-    kept = {key: value for key, value in desired.items() if key in allowed}
-    dropped = sorted(set(desired) - set(kept))
-    return kept, dropped
 
 
 def dry_run(args: argparse.Namespace) -> int:

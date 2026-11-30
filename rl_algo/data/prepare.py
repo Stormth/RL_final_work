@@ -68,7 +68,7 @@ def clean_rows(
     *,
     check_reference: bool = True,
     difficulties: tuple[str, ...] = ("Easy", "Medium"),
-    case_timeout_s: float = 1.0,
+    case_timeout_s: float = 3.0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """逐条过滤，返回 (保留的题, 统计报告)。"""
     dropped: Counter[str] = Counter()
@@ -101,7 +101,7 @@ def clean_rows(
             dropped["no_examples"] += 1
             continue
         if check_reference:
-            result = evaluate_reference(problem, case_timeout_s=case_timeout_s, timeout_s=8.0)
+            result = evaluate_reference(problem, case_timeout_s=case_timeout_s, timeout_s=15.0)
             if result["verdict"] != "AC":
                 dropped[f"reference_{result['verdict'].lower()}"] += 1
                 continue
@@ -195,9 +195,12 @@ def build_datasets(
     pass_rates: dict[str, float] | None = None,
     low: float = 0.1,
     high: float = 0.7,
+    case_timeout_s: float = 3.0,
 ) -> dict[str, Any]:
     rows = [normalize(row) for row in load_jsonl(raw_path)]
-    kept, clean_report = clean_rows(rows, check_reference=check_reference)
+    kept, clean_report = clean_rows(
+        rows, check_reference=check_reference, case_timeout_s=case_timeout_s
+    )
     train, test = temporal_split(kept, test_after=test_after)
 
     calibration: dict[str, Any] = {}
