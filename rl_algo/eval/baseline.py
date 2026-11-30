@@ -135,6 +135,14 @@ def _generate_hf(
     model = AutoModelForCausalLM.from_pretrained(
         model_path, torch_dtype=torch.bfloat16, device_map="auto", trust_remote_code=True
     )
+    if args.adapter:
+        from peft import PeftModel
+
+        adapter_path = Path(args.adapter).expanduser()
+        if not (adapter_path / "adapter_config.json").exists():
+            raise SystemExit(f"[错误] {adapter_path} 不是 LoRA adapter 目录（缺 adapter_config.json）")
+        print(f"加载 LoRA adapter: {adapter_path}（合并后评测，生成更快）")
+        model = PeftModel.from_pretrained(model, str(adapter_path)).merge_and_unload()
     model.eval()
 
     texts = [
@@ -190,6 +198,8 @@ def _generate_vllm(
     except ImportError as exc:  # pragma: no cover
         raise SystemExit(f"缺少 vLLM: {exc}")
 
+    if args.adapter:
+        raise SystemExit("[错误] --backend vllm 暂不支持 --adapter，请用 --backend hf")
     model_path = _resolve_model(args.model)
     tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
     llm = LLM(model=model_path, dtype="bfloat16", max_model_len=args.max_prompt_tokens + args.max_new_tokens)
@@ -314,6 +324,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="零样本代码基线评测")
     parser.add_argument("--data", default="data/processed/test.jsonl")
     parser.add_argument("--model", default="Qwen/Qwen2.5-Coder-1.5B-Instruct")
+    parser.add_argument(
+        "--adapter",
+        default=None,
+        help="LoRA adapter 目录（GRPO 的输出就是 adapter），与 --model 指定的基座组合",
+    )
     parser.add_argument("--backend", choices=["hf", "vllm", "fake"], default="hf")
     parser.add_argument("--out", default="results/base")
     parser.add_argument("--samples", type=int, default=8, help="每题采样条数（pass@k 用）")

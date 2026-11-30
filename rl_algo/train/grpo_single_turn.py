@@ -166,7 +166,12 @@ def train(args: argparse.Namespace) -> int:
     trainer.train()
     trainer.save_model(args.output)
     tokenizer.save_pretrained(args.output)
-    print(f"已保存到 {args.output}")
+    print(f"已保存到 {args.output}（LoRA adapter）")
+    print(
+        "评测（adapter 需要配合基座）：\n"
+        f"  python -m rl_algo.eval.baseline --data <test.jsonl> "
+        f"--model {args.model} --adapter {args.output} --samples 8"
+    )
     return 0
 
 
