@@ -32,20 +32,40 @@ REPAIR_SYSTEM_PROMPT = (
 MAX_REPR = 300
 
 
+_SPECIAL_TOKENS = ("<|im_end|>", "<|endoftext|>", "<|end▁of▁sentence|>", "<|eot_id|>")
+_UNCLOSED_FENCE = re.compile(r"```(?:python|py)?[ \t]*\r?\n(.*)$", re.DOTALL | re.IGNORECASE)
+
+
 def extract_code(text: str) -> str:
-    """从模型输出里取出代码块；取最后一个（模型常在前面先给一段错解）。"""
-    blocks = _CODE_FENCE.findall(text or "")
+    """从模型输出里取出代码块。
+
+    三类情况都要能救回来（长推理模型常见前两类）：
+    1. 有完整围栏 → 取最后一个非空块；
+    2. 围栏开了但没闭（被 max_new_tokens 截断）→ 取围栏后的内容；
+    3. 完全没围栏 → 从最后一个 ``class Solution`` / ``def`` 截到结尾。
+    """
+    if not text:
+        return ""
+    cleaned = text
+    for token in _SPECIAL_TOKENS:
+        cleaned = cleaned.replace(token, "")
+
+    blocks = _CODE_FENCE.findall(cleaned)
     for block in reversed(blocks):
         if block.strip():
             return block.strip() + "\n"
-    if blocks:
-        return ""
-    cleaned = (text or "").strip()
-    if not cleaned:
-        return ""
-    # 没有围栏时，退化为"看起来像代码就整段收下"
-    if "def " in cleaned or "class " in cleaned:
-        return cleaned + "\n"
+
+    unclosed = _UNCLOSED_FENCE.search(cleaned)
+    if unclosed:
+        snippet = unclosed.group(1).split("```")[0].strip()
+        if snippet and any(key in snippet for key in ("def ", "class ", "return", "import")):
+            return snippet + "\n"
+
+    stripped = cleaned.strip()
+    for marker in ("class Solution", "def "):
+        position = stripped.rfind(marker)
+        if position >= 0:
+            return stripped[position:].strip() + "\n"
     return ""
 
 
