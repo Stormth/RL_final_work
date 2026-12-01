@@ -99,10 +99,34 @@ python -m rl_algo.eval.baseline --data data/processed_full/test.jsonl \
 
 **B4（0.5 天）评测**：主指标是**同等平均调用数下的 pass@1**（成本-成功率 Pareto），不是单点通过率。
 
+**已实现（B1–B3，64 项单测通过）**，代码在 `rl_algo/orchestration/`：
+
+```bash
+# ① 先验证工具链本身有效（不训练，1 小时）——固定脚本 vs 只提交一次
+python -m rl_algo.orchestration.run --mode eval \
+    --data data/processed_full/test.jsonl --model ./models/qwen1.5b \
+    --policies fixed --budget 8 --out results/route-b-sanity
+
+# ② 训练 Q 表（1500 episode）
+python -m rl_algo.orchestration.run --mode train \
+    --data data/processed_full/train.jsonl --model ./models/qwen1.5b \
+    --episodes 1500 --budget 8 --out outputs/orchestration
+
+# ③ 同批题上比较三种策略
+python -m rl_algo.orchestration.run --mode eval \
+    --data data/processed_full/test.jsonl --model ./models/qwen1.5b \
+    --policies fixed random qlearning \
+    --qtable outputs/orchestration/qtable.json --out results/route-b
+```
+
+动作与奖励：`submit`（只回 AC/WA，不暴露用例）/ `run_public`（公开样例）/ `fuzz`（模型造测试，参考解验证）/ `fix`（改代码，仅公开样例验证）。奖励 = 终局 AC +1，每次 LLM 调用扣 λ。
+
 **成功判据**：
 
 1. 表格 Q-learning 的 AC 率 ≥ 固定脚本（在 `avg_calls ≤ 固定脚本` 的约束下）；
 2. 学到的策略可解释（例如「RE 之后倾向 fix、WA 且规模大时倾向 fuzz」）。
+
+**先跑 ① 再训练**：如果固定脚本连"只提交一次"都打不过，说明工具链没设计好，训 Q 表是白费。
 
 **风险**：LLM 生成随机测试的可用率（需用参考解验证）；提示词调试耗时。
 
