@@ -42,6 +42,26 @@ DECISION_GUIDE = """
 """
 
 
+COT_SUFFIX = (
+    "\n\nThink step by step before writing code: first reason about the algorithm, "
+    "edge cases and complexity, then output the final solution in ONE python code block."
+)
+
+
+def _prompt_for(record: dict[str, Any], cot: bool) -> list[dict[str, Any]]:
+    """返回（可能被改写过的）聊天消息；不修改原记录。"""
+    messages = record["prompt"]
+    if not cot:
+        return messages
+    patched = [dict(message) for message in messages]
+    for message in patched:
+        if message.get("role") == "system":
+            message["content"] = str(message.get("content", "")) + COT_SUFFIX
+            return patched
+    patched.insert(0, {"role": "system", "content": COT_SUFFIX.strip()})
+    return patched
+
+
 def _resolve_model(model: str) -> str:
     """本地路径必须真的含 config.json；否则当 hub repo id 处理。
 
@@ -147,7 +167,7 @@ def _generate_hf(
 
     texts = [
         tokenizer.apply_chat_template(
-            record["prompt"], tokenize=False, add_generation_prompt=True
+            _prompt_for(record, args.cot), tokenize=False, add_generation_prompt=True
         )
         for record in records
     ]
@@ -210,7 +230,7 @@ def _generate_vllm(
         max_tokens=args.max_new_tokens,
     )
     texts = [
-        tokenizer.apply_chat_template(record["prompt"], tokenize=False, add_generation_prompt=True)
+        tokenizer.apply_chat_template(_prompt_for(record, args.cot), tokenize=False, add_generation_prompt=True)
         for record in records
     ]
     outputs = llm.generate(texts, params)
@@ -260,6 +280,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "backend": args.backend,
             "data": str(args.data),
             "temperature": args.temperature,
+            "cot": args.cot,
             "generation_seconds": round(elapsed_s, 1),
         }
     )
@@ -333,6 +354,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", default="results/base")
     parser.add_argument("--samples", type=int, default=8, help="每题采样条数（pass@k 用）")
     parser.add_argument("--temperature", type=float, default=0.8)
+    parser.add_argument(
+        "--cot",
+        action="store_true",
+        help="要求先推理再给代码（诊断基座是否有潜在推理能力）",
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--max-new-tokens", type=int, default=1024)
