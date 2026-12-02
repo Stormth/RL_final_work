@@ -114,7 +114,11 @@ def evaluate(args: argparse.Namespace) -> int:
 
     for name in args.policies:
         policy = build_policy(
-            name, ToolChainEnv.state_size(), seed=args.seed, qtable=args.qtable if name == "qlearning" else None
+            name,
+            ToolChainEnv.state_size(),
+            seed=args.seed,
+            qtable=args.qtable if name == "qlearning" else None,
+            script=args.script if name == "fixed" else None,
         )
         records = []
         started = time.perf_counter()
@@ -157,6 +161,12 @@ def build_parser() -> argparse.ArgumentParser:
     # eval 专用
     parser.add_argument("--policies", nargs="+", default=["fixed", "random", "qlearning"])
     parser.add_argument("--qtable", default=None)
+    parser.add_argument(
+        "--script",
+        default=None,
+        help="固定脚本的动作序列，逗号分隔。默认 run_public,fuzz,fix,submit；"
+        "传 submit 即为「只提交一次」的基线",
+    )
     return parser
 
 

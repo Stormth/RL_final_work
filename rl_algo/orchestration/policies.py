@@ -126,8 +126,18 @@ class QLearning(Policy):
         self.epsilon = payload.get("epsilon", self.epsilon_min)
 
 
-def build_policy(name: str, n_states: int, *, seed: int = 0, qtable: str | None = None) -> Policy:
+def build_policy(
+    name: str,
+    n_states: int,
+    *,
+    seed: int = 0,
+    qtable: str | None = None,
+    script: str | None = None,
+) -> Policy:
     if name == "fixed":
+        if script:
+            actions = tuple(part.strip() for part in script.split(",") if part.strip())
+            return FixedScript(actions)
         return FixedScript()
     if name == "random":
         return RandomPolicy(seed=seed)
