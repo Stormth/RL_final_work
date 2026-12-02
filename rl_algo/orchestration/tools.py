@@ -154,7 +154,9 @@ def tool_fuzz(problem: dict[str, Any], code: str, llm: Any, *, cases: int = 5) -
     )
 
 
-def tool_resample(problem: dict[str, Any], code: str, llm: Any, *, temperature: float = 0.6) -> ToolResult:
+def tool_resample(
+    problem: dict[str, Any], code: str, llm: Any, *, current_ratio: float = 0.0, temperature: float = 0.6
+) -> ToolResult:
     """不看反馈，直接重新生成一版（best-of-N 的单步版本）。
 
     弱模型"照反馈改"的命中率很低，但"再写一遍"往往有效——这是采样预算的分配问题。
@@ -173,16 +175,19 @@ def tool_resample(problem: dict[str, Any], code: str, llm: Any, *, temperature: 
             cost=1, detail={"code": new_code},
         )
     result = _judge(problem, new_code, public_source)
-    return ToolResult(
-        "resample",
-        result["verdict"],
-        result.get("pass_ratio", 0.0),
-        format_feedback(result),
-        detail=dict(result, code=new_code),
-    )
+    ratio = float(result.get("pass_ratio", 0.0) or 0.0)
+    accepted = ratio > current_ratio
+    # 择优而非替换：新草稿只有在公开样例上更好时才保留
+    detail = dict(result, code=new_code if accepted else code, accepted=accepted, candidate=new_code)
+    feedback = format_feedback(result)
+    if not accepted:
+        feedback = "[Resample] New draft is not better on public tests; kept the previous one.\n" + feedback
+    return ToolResult("resample", result["verdict"], ratio, feedback, detail=detail)
 
 
-def tool_fix(problem: dict[str, Any], code: str, feedback: str, llm: Any) -> ToolResult:
+def tool_fix(
+    problem: dict[str, Any], code: str, feedback: str, llm: Any, *, current_ratio: float = 0.0
+) -> ToolResult:
     description = str(problem.get("problem_description", ""))[:1500]
     prompt = (
         f"### Problem\n{description}\n\n"
@@ -207,10 +212,13 @@ def tool_fix(problem: dict[str, Any], code: str, feedback: str, llm: Any) -> Too
             cost=1, detail={"code": new_code},
         )
     result = _judge(problem, new_code, public_source)
+    ratio = float(result.get("pass_ratio", 0.0) or 0.0)
+    accepted = ratio >= current_ratio
+    detail = dict(result, code=new_code if accepted else code, accepted=accepted, candidate=new_code)
     return ToolResult(
         "fix",
         result["verdict"],
-        result.get("pass_ratio", 0.0),
+        max(ratio, current_ratio),
         format_feedback(result),
-        detail=dict(result, code=new_code),
+        detail=detail,
     )

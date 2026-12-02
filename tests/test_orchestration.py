@@ -171,3 +171,14 @@ def test_resample_replaces_code_and_costs_a_call():
     assert reward == -0.1
     assert env.resamples == 1
     assert env.success is False        # 仍未提交
+
+
+def test_resample_rejects_worse_candidate():
+    """择优语义：新草稿在公开样例上更差时，必须保留原来的代码。"""
+    llm = FakeLLM([FIXED, WRONG])
+    env = ToolChainEnv(PROBLEM, llm, budget=4)
+    env.reset()                                  # 初始草稿 = FIXED（正确）
+    env.step(ACTION_TO_ID["run_public"])         # 公开样例全过
+    _, _, _, info = env.step(ACTION_TO_ID["resample"])
+    assert info.tool.detail["accepted"] is False
+    assert "x * x" in env.code                   # 没有被劣质样本替换

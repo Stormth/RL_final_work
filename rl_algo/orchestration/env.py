@@ -147,22 +147,30 @@ class ToolChainEnv:
                 self.last_verdict = tool.verdict
                 self.pass_ratio = tool.pass_ratio
         elif name == "resample":
-            tool = tool_resample(self.problem, self.code, self.llm)
+            tool = tool_resample(
+                self.problem, self.code, self.llm, current_ratio=self.pass_ratio
+            )
             self.llm_calls += 1
             reward -= self.lam
             self.resamples += 1
-            if tool.detail.get("code"):
-                self.code = tool.detail["code"]
+            if tool.detail.get("accepted") and tool.detail.get("candidate"):
+                self.code = tool.detail["candidate"]
             if tool.verdict not in {"NA"}:
                 self.last_verdict = tool.verdict
                 self.pass_ratio = tool.pass_ratio
         else:  # fix
-            tool = tool_fix(self.problem, self.code, self.last_feedback or tool_summary(self), self.llm)
+            tool = tool_fix(
+                self.problem,
+                self.code,
+                self.last_feedback or tool_summary(self),
+                self.llm,
+                current_ratio=self.pass_ratio,
+            )
             self.llm_calls += 1
             reward -= self.lam
             self.fixes += 1
-            if tool.detail.get("code"):
-                self.code = tool.detail["code"]
+            if tool.detail.get("accepted") and tool.detail.get("candidate"):
+                self.code = tool.detail["candidate"]
             if tool.verdict not in {"NA"}:
                 self.last_verdict = tool.verdict
                 self.pass_ratio = tool.pass_ratio
