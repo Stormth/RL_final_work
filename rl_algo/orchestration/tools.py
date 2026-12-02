@@ -125,17 +125,24 @@ def tool_fuzz(problem: dict[str, Any], code: str, llm: Any, *, cases: int = 5) -
     if not asserts:
         return ToolResult("fuzz", "NA", 0.0, "[Fuzz] The model produced no usable assertions.", cost=1)
 
-    source = "def check(candidate):\n" + "\n".join(f"    {line}" for line in asserts) + "\n"
-    reference = _judge(problem, str(problem.get("completion") or ""), source)
-    if reference["verdict"] != "AC":
+    # 逐条验证：模型造的断言里通常只有一部分是对的，整包丢弃会让 fuzz 几乎失效
+    reference_code = str(problem.get("completion") or "")
+    valid: list[str] = []
+    for line in asserts:
+        single = "def check(candidate):\n    " + line + "\n"
+        if _judge(problem, reference_code, single)["verdict"] == "AC":
+            valid.append(line)
+    if not valid:
         return ToolResult(
             "fuzz",
             "NA",
             0.0,
-            "[Fuzz] Generated tests are inconsistent with the reference solution; discarded.",
+            "[Fuzz] None of the generated assertions agree with the reference solution.",
             cost=1,
-            detail={"reference": reference["verdict"], "asserts": asserts[:2]},
+            detail={"total": len(asserts)},
         )
+    asserts = valid
+    source = "def check(candidate):\n" + "\n".join(f"    {line}" for line in asserts) + "\n"
 
     result = _judge(problem, code, source)
     return ToolResult(

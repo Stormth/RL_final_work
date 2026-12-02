@@ -16,7 +16,7 @@ class Policy:
     def reset(self) -> None:  # 每个 episode 开始时调用
         return None
 
-    def act(self, state: int) -> int:
+    def act(self, state: int, env: Any = None) -> int:
         raise NotImplementedError
 
     def observe(self, state: int, action: int, reward: float, next_state: int, done: bool) -> None:
@@ -35,7 +35,7 @@ class RandomPolicy(Policy):
     def __init__(self, seed: int = 0) -> None:
         self.rng = random.Random(seed)
 
-    def act(self, state: int) -> int:
+    def act(self, state: int, env: Any = None) -> int:
         return self.rng.randrange(len(ACTIONS))
 
 
@@ -56,7 +56,7 @@ class FixedScript(Policy):
         self.position = 0
         self.last_verdict = "NONE"
 
-    def act(self, state: int) -> int:
+    def act(self, state: int, env: Any = None) -> int:
         if self.position < len(self.script):
             action = self.script[self.position]
             self.position += 1
@@ -65,6 +65,32 @@ class FixedScript(Policy):
         action = ACTION_TO_ID["submit"] if self.position % 2 == 0 else ACTION_TO_ID["fix"]
         self.position += 1
         return action
+
+
+class Heuristic(Policy):
+    """手写规则：先跑公开样例，过了就提交；没过就对拍、修两次、再提交。
+
+    这是"人类直觉"版本，作为 Q-learning 的强基线——学出来的策略打不过它就没意义。
+    """
+
+    name = "heuristic"
+
+    def reset(self) -> None:
+        return None
+
+    def act(self, state: int, env: Any = None) -> int:
+        if env is None:
+            return ACTION_TO_ID["submit"]
+        remaining = env.budget - env.steps_used
+        if env.steps_used == 0:
+            return ACTION_TO_ID["run_public"]
+        if env.pass_ratio >= 1.0:
+            return ACTION_TO_ID["submit"]
+        if not env.fuzzed and remaining >= 3:
+            return ACTION_TO_ID["fuzz"]
+        if env.fixes < 2 and remaining >= 2:
+            return ACTION_TO_ID["fix"]
+        return ACTION_TO_ID["submit"]
 
 
 class QLearning(Policy):
@@ -95,7 +121,7 @@ class QLearning(Policy):
     def reset(self) -> None:
         return None
 
-    def act(self, state: int) -> int:
+    def act(self, state: int, env: Any = None) -> int:
         if self.rng.random() < self.epsilon:
             return self.rng.randrange(self.n_actions)
         row = self.q[state]
@@ -141,6 +167,8 @@ def build_policy(
         return FixedScript()
     if name == "random":
         return RandomPolicy(seed=seed)
+    if name == "heuristic":
+        return Heuristic()
     if name == "qlearning":
         policy = QLearning(n_states, seed=seed)
         if qtable:

@@ -128,3 +128,34 @@ def test_random_policy_is_seeded():
     a = RandomPolicy(seed=7)
     b = RandomPolicy(seed=7)
     assert [a.act(0) for _ in range(5)] == [b.act(0) for _ in range(5)]
+
+
+def test_success_requires_submit():
+    """通过公开样例不等于成功：必须 submit 且在隐藏测试上 AC。"""
+    llm = FakeLLM([WRONG, FIXED])
+    env = ToolChainEnv(PROBLEM, llm, budget=4)
+    env.reset()
+    _, _, _, info = env.step(ACTION_TO_ID["fix"])
+    assert info.tool.verdict == "AC"      # 公开样例通过
+    assert env.success is False            # 但没提交，不算成功
+
+
+def test_heuristic_runs_public_first_then_submits():
+    from rl_algo.orchestration.policies import Heuristic
+
+    env = ToolChainEnv(PROBLEM, FakeLLM([FIXED]), budget=8)
+    policy = Heuristic()
+    state = env.reset()
+    assert policy.act(state, env) == ACTION_TO_ID["run_public"]
+    state, _, _, _ = env.step(ACTION_TO_ID["run_public"])
+    assert policy.act(state, env) == ACTION_TO_ID["submit"]  # 公开全过 → 提交
+
+
+def test_fuzz_keeps_only_asserts_valid_for_reference():
+    from rl_algo.orchestration.tools import tool_fuzz
+
+    # 第 1 条对参考解成立，第 2 条不成立 → 只保留第 1 条
+    llm = FakeLLM(["```python\nassert candidate(**dict(x=2)) == 4\nassert candidate(**dict(x=3)) == 10\n```"])
+    result = tool_fuzz(PROBLEM, "def solve(x):\n    return x\n", llm)
+    assert result.verdict == "WA"
+    assert len(result.detail["asserts"]) == 1

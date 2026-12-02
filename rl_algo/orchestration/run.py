@@ -39,7 +39,7 @@ def run_episode(env: ToolChainEnv, policy: Policy, *, learn: bool = False) -> di
     total_reward = 0.0
     trace: list[dict[str, Any]] = []
     while not env.done:
-        action = policy.act(state)
+        action = policy.act(state, env)
         next_state, reward, done, info = env.step(action)
         if learn:
             policy.observe(state, action, reward, next_state, done)
@@ -57,7 +57,7 @@ def run_episode(env: ToolChainEnv, policy: Policy, *, learn: bool = False) -> di
     return {
         "task_id": env.problem["task_id"],
         "difficulty": env.problem.get("difficulty"),
-        "success": env.last_verdict == "AC",
+        "success": env.success,
         "reward": round(total_reward, 4),
         "llm_calls": env.llm_calls,
         "steps": env.steps_used,

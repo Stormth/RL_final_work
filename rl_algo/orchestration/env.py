@@ -58,6 +58,8 @@ class ToolChainEnv:
         self.fuzzed = False
         self.fixes = 0
         self.last_feedback = ""
+        self.submitted = False
+        self.success = False
         self.done = True  # 必须先 reset() 才能 step
 
     # ---- 状态 ----
@@ -70,6 +72,8 @@ class ToolChainEnv:
         self.fuzzed = False
         self.fixes = 0
         self.last_feedback = ""
+        self.submitted = False
+        self.success = False
         self.done = False
         self._initial_draft()
         return self.state()
@@ -113,8 +117,10 @@ class ToolChainEnv:
         if name == "submit":
             tool = tool_submit(self.problem, self.code)
             self.last_verdict = tool.verdict
+            self.submitted = True
             if tool.verdict == "AC":
                 self.done = True
+                self.success = True
                 reward += 1.0
         elif name == "run_public":
             tool = tool_run_public(self.problem, self.code)
