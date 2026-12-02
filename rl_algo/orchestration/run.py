@@ -122,9 +122,20 @@ def evaluate(args: argparse.Namespace) -> int:
         )
         records = []
         started = time.perf_counter()
-        for problem in problems:
+        print(f"[{name}] 开始评测 {len(problems)} 题（budget={args.budget}）", flush=True)
+        for index, problem in enumerate(problems, start=1):
             env = ToolChainEnv(problem, llm, budget=args.budget, lam=args.lam, temperature=args.temperature)
             records.append(run_episode(env, policy))
+            if index % args.log_every == 0 or index == len(problems):
+                done = sum(1 for record in records if record["success"])
+                calls = sum(record["llm_calls"] for record in records) / index
+                eta = (time.perf_counter() - started) / index * (len(problems) - index)
+                print(
+                    f"[{name}] {index}/{len(problems)} ac={done / index:.3f} "
+                    f"calls={calls:.2f} elapsed={time.perf_counter() - started:.0f}s "
+                    f"eta={eta:.0f}s",
+                    flush=True,
+                )
         successes = sum(1 for record in records if record["success"])
         summary["policies"][name] = {
             "ac_rate": round(successes / len(records), 4),
