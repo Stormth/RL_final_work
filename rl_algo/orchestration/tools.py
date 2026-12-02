@@ -154,6 +154,34 @@ def tool_fuzz(problem: dict[str, Any], code: str, llm: Any, *, cases: int = 5) -
     )
 
 
+def tool_resample(problem: dict[str, Any], code: str, llm: Any, *, temperature: float = 0.6) -> ToolResult:
+    """不看反馈，直接重新生成一版（best-of-N 的单步版本）。
+
+    弱模型"照反馈改"的命中率很低，但"再写一遍"往往有效——这是采样预算的分配问题。
+    """
+    from rl_algo.env.prompts import build_turn1
+
+    raw = llm.chat(build_turn1(problem), temperature=temperature)
+    new_code = extract_code(raw)
+    if not new_code:
+        return ToolResult("resample", "NA", 0.0, "[Resample] The model produced no code.", cost=1)
+
+    public_source = build_public_test(problem)
+    if public_source is None:
+        return ToolResult(
+            "resample", "NA", 0.0, "[Resample] New draft generated; no public tests to verify.",
+            cost=1, detail={"code": new_code},
+        )
+    result = _judge(problem, new_code, public_source)
+    return ToolResult(
+        "resample",
+        result["verdict"],
+        result.get("pass_ratio", 0.0),
+        format_feedback(result),
+        detail=dict(result, code=new_code),
+    )
+
+
 def tool_fix(problem: dict[str, Any], code: str, feedback: str, llm: Any) -> ToolResult:
     description = str(problem.get("problem_description", ""))[:1500]
     prompt = (

@@ -159,3 +159,15 @@ def test_fuzz_keeps_only_asserts_valid_for_reference():
     result = tool_fuzz(PROBLEM, "def solve(x):\n    return x\n", llm)
     assert result.verdict == "WA"
     assert len(result.detail["asserts"]) == 1
+
+
+def test_resample_replaces_code_and_costs_a_call():
+    llm = FakeLLM([WRONG, FIXED])
+    env = ToolChainEnv(PROBLEM, llm, budget=4, lam=0.1)
+    env.reset()
+    _, reward, _, info = env.step(ACTION_TO_ID["resample"])
+    assert "x * x" in env.code
+    assert info.tool.verdict == "AC"   # 公开样例通过
+    assert reward == -0.1
+    assert env.resamples == 1
+    assert env.success is False        # 仍未提交

@@ -14,11 +14,12 @@ from rl_algo.orchestration.tools import (
     ToolResult,
     tool_fix,
     tool_fuzz,
+    tool_resample,
     tool_run_public,
     tool_submit,
 )
 
-ACTIONS = ("submit", "run_public", "fuzz", "fix")
+ACTIONS = ("submit", "run_public", "fuzz", "resample", "fix")
 ACTION_TO_ID = {name: index for index, name in enumerate(ACTIONS)}
 VERDICTS = ("NONE", "AC", "WA", "RE", "TLE", "CE")
 
@@ -56,6 +57,7 @@ class ToolChainEnv:
         self.last_verdict = "NONE"
         self.pass_ratio = 0.0
         self.fuzzed = False
+        self.resamples = 0
         self.fixes = 0
         self.last_feedback = ""
         self.submitted = False
@@ -70,6 +72,7 @@ class ToolChainEnv:
         self.last_verdict = "NONE"
         self.pass_ratio = 0.0
         self.fuzzed = False
+        self.resamples = 0
         self.fixes = 0
         self.last_feedback = ""
         self.submitted = False
@@ -97,14 +100,22 @@ class ToolChainEnv:
         pass_bucket = 0 if self.pass_ratio <= 0 else (2 if self.pass_ratio >= 1 else 1)
         fuzzed = 1 if self.fuzzed else 0
         fix_bucket = min(self.fixes, 2)
+        resample_bucket = min(self.resamples, 2)
         index = difficulty
-        for size, value in ((4, step_bucket), (6, verdict_index), (3, pass_bucket), (2, fuzzed), (3, fix_bucket)):
+        for size, value in (
+            (4, step_bucket),
+            (6, verdict_index),
+            (3, pass_bucket),
+            (2, fuzzed),
+            (3, resample_bucket),
+            (3, fix_bucket),
+        ):
             index = index * size + value
         return index
 
     @staticmethod
     def state_size() -> int:
-        return 2 * 4 * 6 * 3 * 2 * 3
+        return 2 * 4 * 6 * 3 * 2 * 3 * 3
 
     # ---- 交互 ----
     def step(self, action: int) -> tuple[int, float, bool, StepInfo]:
@@ -132,6 +143,16 @@ class ToolChainEnv:
             self.llm_calls += 1
             reward -= self.lam
             self.fuzzed = True
+            if tool.verdict not in {"NA"}:
+                self.last_verdict = tool.verdict
+                self.pass_ratio = tool.pass_ratio
+        elif name == "resample":
+            tool = tool_resample(self.problem, self.code, self.llm)
+            self.llm_calls += 1
+            reward -= self.lam
+            self.resamples += 1
+            if tool.detail.get("code"):
+                self.code = tool.detail["code"]
             if tool.verdict not in {"NA"}:
                 self.last_verdict = tool.verdict
                 self.pass_ratio = tool.pass_ratio

@@ -86,6 +86,8 @@ class Heuristic(Policy):
             return ACTION_TO_ID["run_public"]
         if env.pass_ratio >= 1.0:
             return ACTION_TO_ID["submit"]
+        if env.resamples < 2 and remaining >= 2:
+            return ACTION_TO_ID["resample"]
         if not env.fuzzed and remaining >= 3:
             return ACTION_TO_ID["fuzz"]
         if env.fixes < 2 and remaining >= 2:
