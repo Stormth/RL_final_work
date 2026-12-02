@@ -167,7 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fake", action="store_true", help="用假模型跑通链路（不加载权重）")
     # train 专用
     parser.add_argument("--episodes", type=int, default=1500)
-    parser.add_argument("--epsilon-decay", type=float, default=0.995)
+    parser.add_argument("--epsilon-decay", type=float, default=0.998)
     parser.add_argument("--log-every", type=int, default=25)
     # eval 专用
     parser.add_argument("--policies", nargs="+", default=["fixed", "random", "qlearning"])

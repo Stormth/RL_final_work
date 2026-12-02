@@ -213,7 +213,9 @@ def tool_fix(
         )
     result = _judge(problem, new_code, public_source)
     ratio = float(result.get("pass_ratio", 0.0) or 0.0)
-    accepted = ratio >= current_ratio
+    # 必须严格变好才接受：两边都是 0（还没跑过公开样例）时不能替换，
+    # 否则弱模型的劣质修改会覆盖掉本来正确的草稿
+    accepted = ratio > current_ratio
     detail = dict(result, code=new_code if accepted else code, accepted=accepted, candidate=new_code)
     return ToolResult(
         "fix",

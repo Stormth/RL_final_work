@@ -182,3 +182,13 @@ def test_resample_rejects_worse_candidate():
     _, _, _, info = env.step(ACTION_TO_ID["resample"])
     assert info.tool.detail["accepted"] is False
     assert "x * x" in env.code                   # 没有被劣质样本替换
+
+
+def test_fix_rejected_when_public_not_better():
+    """两边公开通过率都是 0 时，不能采纳修改（否则劣质修改会覆盖好草稿）。"""
+    llm = FakeLLM([WRONG, "```python\ndef solve(x):\n    return 0\n```"])
+    env = ToolChainEnv(PROBLEM, llm, budget=4)
+    env.reset()                       # 初始：return x（公开失败）
+    _, _, _, info = env.step(ACTION_TO_ID["fix"])
+    assert info.tool.detail["accepted"] is False
+    assert "return x" in env.code      # 原草稿保留

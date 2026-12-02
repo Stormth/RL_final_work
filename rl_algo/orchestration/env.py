@@ -94,28 +94,24 @@ class ToolChainEnv:
         self.code = extract_code(raw) or str(self.problem.get("starter_code") or "")
 
     def state(self) -> int:
+        """紧凑状态：难度 × 公开通过档 × 已用步数档 × 上次判定。
+
+        2592 格对 600 个 episode 太稀疏（每格访问不到 1 次），压缩到 120 格后
+        表格 Q 才有可能在几小时内收敛。
+        """
         difficulty = 0 if str(self.problem.get("difficulty")) == "Easy" else 1
-        step_bucket = min(self.steps_used, 3)
+        step_bucket = min(self.steps_used, 4)
         verdict_index = VERDICTS.index(self.last_verdict) if self.last_verdict in VERDICTS else 0
         pass_bucket = 0 if self.pass_ratio <= 0 else (2 if self.pass_ratio >= 1 else 1)
-        fuzzed = 1 if self.fuzzed else 0
-        fix_bucket = min(self.fixes, 2)
-        resample_bucket = min(self.resamples, 2)
+        verdict_bucket = min(verdict_index, 3)
         index = difficulty
-        for size, value in (
-            (4, step_bucket),
-            (6, verdict_index),
-            (3, pass_bucket),
-            (2, fuzzed),
-            (3, resample_bucket),
-            (3, fix_bucket),
-        ):
+        for size, value in ((3, pass_bucket), (5, step_bucket), (4, verdict_bucket)):
             index = index * size + value
         return index
 
     @staticmethod
     def state_size() -> int:
-        return 2 * 4 * 6 * 3 * 2 * 3 * 3
+        return 2 * 3 * 5 * 4
 
     # ---- 交互 ----
     def step(self, action: int) -> tuple[int, float, bool, StepInfo]:
