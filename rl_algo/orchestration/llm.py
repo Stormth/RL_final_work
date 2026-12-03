@@ -18,7 +18,7 @@ class FakeLLM(BaseLLM):
         self.default = default
         self.calls: list[list[dict[str, str]]] = []
 
-    def chat(self, messages: list[dict[str, str]], *, temperature: float = 0.2, max_new_tokens: int = 768) -> str:
+    def chat(self, messages, *, temperature: float = 0.2, max_new_tokens: int = 768) -> str:
         self.calls.append(messages)
         if self.responses:
             return self.responses.pop(0)
@@ -40,10 +40,15 @@ class LocalLLM(BaseLLM):
         )
         self.model.eval()
 
-    def chat(self, messages: list[dict[str, str]], *, temperature: float = 0.2, max_new_tokens: int = 768) -> str:
+    def chat(self, messages, *, temperature: float = 0.2, max_new_tokens: int = 768) -> str:
         import torch
 
-        text = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        if isinstance(messages, str):
+            text = messages
+        elif getattr(self.tokenizer, "chat_template", None):
+            text = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        else:  # base 模型（如 DeepSeekMath）没有 chat template，退回纯文本拼接
+            text = "\n\n".join(str(item.get("content", "")) for item in messages) + "\n"
         inputs = self.tokenizer(text, return_tensors="pt").to(self.model.device)
         with torch.no_grad():
             output = self.model.generate(

@@ -86,11 +86,21 @@ def train(args: argparse.Namespace) -> int:
     records = _load_records(args.data)
     if args.limit:
         records = records[: args.limit]
-    suite = build_suite(records, workers=args.workers)
 
-    dataset = Dataset.from_list(
-        [{"prompt": record["prompt"], "task_id": record["task_id"]} for record in records]
-    )
+    if args.task == "math":
+        from rl_algo.math_task import math_rewards
+
+        reward_funcs = math_rewards()
+        dataset = Dataset.from_list(
+            [{"prompt": record["prompt"], "gold": record["gold"]} for record in records]
+        )
+        print(f"数学任务：{len(records)} 条，奖励 = 正确性 + 格式", flush=True)
+    else:
+        suite = build_suite(records, workers=args.workers)
+        reward_funcs = suite.funcs(tuple(args.rewards))
+        dataset = Dataset.from_list(
+            [{"prompt": record["prompt"], "task_id": record["task_id"]} for record in records]
+        )
 
     tokenizer = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
     if tokenizer.pad_token is None:
@@ -127,7 +137,6 @@ def train(args: argparse.Namespace) -> int:
         if desired[key] is not None:
             print(f"[warn] 当前 TRL 版本不支持 GRPOConfig.{key}，已忽略", file=sys.stderr)
 
-    reward_funcs = suite.funcs(tuple(args.rewards))
     # TRL 0.14+ 把 reward_funcs 挪到了 Trainer；更早的版本在 Config 上
     if "reward_funcs" in config_params:
         cfg_kwargs["reward_funcs"] = reward_funcs
@@ -197,6 +206,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--use-vllm", action="store_true", help="用 vLLM 生成（显存充足时更快）")
     parser.add_argument("--gdpo", action="store_true", help="多奖励解耦归一化（需 TRL 支持）")
+    parser.add_argument(
+        "--task",
+        choices=["code", "math"],
+        default="code",
+        help="code: 隐藏测试判题；math: 数学答案匹配（数据集需含 gold 列）",
+    )
     parser.add_argument("--dry-run", action="store_true", help="只验证管线，不训练")
     return parser
 
