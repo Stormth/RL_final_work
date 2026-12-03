@@ -348,6 +348,13 @@ def evaluate(
     total = int(payload.get("total") or 0)
     first_fail = payload.get("first_fail")
     fails = payload.get("fails") or []
+    # 附加失败用例的源码（如 ``candidate(nums=[3,3], target=6) == [0,1]``）：
+    # 修复任务必须让模型看到"哪组输入错了"，否则无从下手
+    if isinstance(first_fail, dict) and first_fail.get("line"):
+        lines = problem["test"].splitlines()
+        index = int(first_fail["line"]) - 1
+        if 0 <= index < len(lines):
+            first_fail["source"] = lines[index].strip()
 
     return {
         "task_id": problem["task_id"],

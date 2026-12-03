@@ -106,7 +106,7 @@ def build_turn1(problem: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
-def format_feedback(result: dict[str, Any]) -> str:
+def format_feedback(result: dict[str, Any], *, show_hint: bool = True) -> str:
     """把判定结果转成模型可读的反馈。"""
     verdict = result.get("verdict", "RE")
     passed = result.get("passed", 0)
@@ -134,12 +134,15 @@ def format_feedback(result: dict[str, Any]) -> str:
     if verdict == "WA":
         case = result.get("first_fail") or {}
         lines = [f"[Execution result] WrongAnswer ({passed}/{total} hidden tests passed)"]
+        if case.get("source"):
+            lines.append(f"[Failing case] {_clip(case.get('source'))}")
         if case.get("lhs") is not None or case.get("rhs") is not None:
             lines.append(f"[Expected] {_clip(case.get('rhs'))}")
             lines.append(f"[Actual]   {_clip(case.get('lhs'))}")
         else:
             lines.append("[Message] One assertion failed; check edge cases and boundary values.")
-        lines.append("[Hint] The hidden tests are not shown. Fix the root cause, not this case.")
+        if show_hint:
+            lines.append("[Hint] The hidden tests are not shown. Fix the root cause, not this case.")
         return "\n".join(lines)
 
     return f"[Execution result] {verdict} (unusable submission)."
