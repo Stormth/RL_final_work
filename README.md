@@ -1,204 +1,146 @@
-# RL_final_work · 用强化学习提升代码模型解算法题的能力
+# 小规模复现 R1 的推理涌现（DeepSeekMath-7B + GRPO）
 
 > 课程设计 · 强化学习 · 2026-12
-> **状态：实验阶段结束（2026-12-03），结论已定型，剩余时间用于撰写报告。**
-> 一句话结论：**在课程可及的算力与数据规模下，改造模型（SFT / GRPO）没有带来可检测的提升；提升来自于"如何使用模型"（调度策略），而非"改造模型"本身。**
+> **当前分支 `feat/deepseekmath-r1` = 数学主线。**
+> `main` 分支保留代码题阶段的完整实验归档（负结果），作为本项目的附录 A。
+>
+> 状态：**D1（数据与基线）**，训练计划见 [plan-math-mainline.md](docs/plan-math-mainline.md)
 
 ---
 
-## 1. 项目做了什么
+## 这是什么
 
-用 LeetCode 隐藏测试作为**可验证奖励**，从两个层面尝试提升代码模型的解题能力：
+用 **GRPO + 纯规则奖励**，在 **GSM8K** 上训练 **DeepSeekMath-7B**，复现 R1 论文里最核心的可观测现象：
 
+1. **推理长度随训练增长**（R1 的第一信号）；
+2. **答案准确率随之提升**；
+3. 与 base 模型对比，给出长度曲线与准确率曲线。
+
+回答一个问题：**在小模型 + 单卡 + 一夜训练的条件下，R1 的"推理涌现"机制能不能复现？**
+
+---
+
+## 为什么从代码题换到数学题
+
+这不是逃避，是三次尝试后的排除：
+
+| 尝试 | 结果 |
+|---|---|
+| 代码题：GRPO 1.5B / 7B | 无显著提升（KL 0.0008，训练不到一轮） |
+| 代码题：SFT 冷启动（3 次） | 训练集变好、测试集变差（过拟合） |
+| 代码题：修复任务 SFT | 完全通过率 7% → 5%，更差 |
+
+根因有两条，都指向数学题更合适：
+
+- **奖励太稀疏**：代码题的 pass@1 只有 8.6%（1.5B）/ 33%（7B），组内经常全错，梯度为 0；
+- **无可观测的中间信号**：代码题只能看"过没过"，看不到"推理是否变长/变深"。
+
+数学题的答案是字符串比对，**零歧义、零延迟**；而且 R1 的核心现象（长度增长）在数学任务上才清晰可见。
+
+完整的代码题实验数据见 `main` 分支的 README（附录 A）。
+
+---
+
+## 当前进度
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| D1 | 下载模型、准备 GSM8K、基线 100 题 | ⏳ 进行中 |
+| D1 夜 | 冒烟 30 步 → 正式 150 步 | ⬜ |
+| D2 | 评测 + ckpt 曲线 | ⬜ |
+| D3–D4 | 报告（数学主线 + 代码附录） | ⬜ |
+
+排期与门禁详见 [plan-math-mainline.md](docs/plan-math-mainline.md)。
+
+---
+
+## 快速开始
+
+```bash
+git clone -b feat/deepseekmath-r1 https://github.com/Stormth/RL_final_work.git
+cd RL_final_work
+conda create -n rl-algo python=3.11 -y && conda activate rl-algo
+pip install -e ".[train]"
+export HF_ENDPOINT=https://hf-mirror.com
+
+# 1) 模型（15GB）
+python -c "from huggingface_hub import snapshot_download as d; \
+print(d('deepseek-ai/deepseek-math-7b-instruct', local_dir='models/deepseekmath-7b-instruct'))"
+
+# 2) 数据（GSM8K）
+python scripts/prepare_math_data.py --dataset gsm8k --out data/math
+
+# 3) 基线（先确认有提升空间：准确率需 < 0.85）
+python scripts/eval_math.py --data data/math/test.jsonl \
+    --model ./models/deepseekmath-7b-instruct --limit 100 --out results/math-base100
+
+# 4) 训练（150 步，约 5–6 小时）
+python -m rl_algo.train.grpo_single_turn --task math \
+    --data data/math/train.jsonl --model ./models/deepseekmath-7b-instruct \
+    --output outputs/r1-grpo --group-size 8 --max-steps 150 --lr 5e-6 \
+    --max-prompt-length 512 --max-completion-length 768 --save-steps 50
+
+# 5) 评测
+python scripts/eval_math.py --data data/math/test.jsonl \
+    --model ./models/deepseekmath-7b-instruct --adapter outputs/r1-grpo \
+    --limit 200 --out results/math-grpo
 ```
-层面 A（模型层）：更新权重
-  ├─ SFT 冷启动      用参考解做监督微调
-  └─ GRPO            用测试通过与否做强化学习
-
-层面 B（调度层）：冻结权重，只学"下一步调哪个工具"
-  ├─ 固定脚本        事先写死的流程
-  ├─ 手写规则        按公开测试结果分支
-  └─ Q-learning      从交互中学策略
-```
-
-基础设施（两个层面共用）：
-
-- **沙箱**：子进程 + 超时 + 内存上限，禁止网络；
-- **逐 assert 判定**：AST 改写把 `assert candidate(x) == y` 拆成独立用例，输出 `AC/WA/RE/TLE/CE` 与**部分通过率**、**首个失败用例的源码**；
-- **数据**：LeetCodeDataset 2641 题 → 清洗 1806 → 训练 1657 / 测试 149（按 `2024-01` 时间切分）；
-- **统计**：pass@k 无偏估计、配对 bootstrap 95% 置信区间。
 
 ---
 
-## 2. 模型层结果：全部为负
+## 判据
 
-### 2.1 测试集表现（149 题，8 条采样，T=0.8）
-
-| 配置 | pass@1 | pass@8 | 相对基线 |
-|---|---|---|---|
-| base 1.5B | 0.0864 | 0.2483 | — |
-| SFT 1.5B（267 条，lr 1e-4） | 0.0690 | 0.2010 | **−1.7pt** |
-| SFT 1.5B（1657 条，lr 5e-5） | 0.0982 | 0.2349 | +1.2pt |
-| SFT 1.5B（1657 条，lr 1e-4） | 0.1040 | 0.2349 | +1.8pt（CI 含 0，不显著） |
-| GRPO 1.5B（150 步，ckpt-50） | 0.1091 | **0.2819** | +2.3pt / pass@8 +3.4pt |
-| GRPO 1.5B（ckpt-100） | 0.1116 | 0.2617 | +2.5pt |
-| GRPO 1.5B（ckpt-150） | 0.1091 | 0.2685 | +2.3pt |
-| **base 7B** | **0.3297** | 0.5436 | — |
-| GRPO 7B（120 步） | 0.3171 | 0.5436 | **−1.26pt**，CI [−3.94, +1.34] |
-
-### 2.2 显著性检验（配对 bootstrap，10000 次重采样）
-
-| 对比 | 差值 | 95% CI | 结论 |
-|---|---|---|---|
-| SFT 1.5B（1657, 1e-4） vs base 1.5B | +1.76pt | 含 0 | 不显著 |
-| GRPO 1.5B（ckpt-50） vs SFT | +0.51pt | 含 0 | 不显著 |
-| **GRPO 7B vs base 7B** | **−1.26pt** | **[−3.94, +1.34]** | **不显著** |
-| GRPO 7B vs base 7B（pass@8） | 0.00 | [−4.7, +4.7] | 持平 |
-
-### 2.3 修复任务：更难，且 SFT 让它更糟
-
-任务定义：给定「题目 + 有 bug 的代码 + 一个失败用例」，输出修复后的代码，奖励为隐藏测试全过。
-
-| 配置 | 完全通过 | 平均用例通过率 |
+| 指标 | 基线 | 目标 |
 |---|---|---|
-| base 7B 修复 | 0.070 | 0.364 |
-| SFT 7B 修复（约 800 条） | **0.050** | **0.319** |
+| 测试集准确率 | base | **≥ base + 3pt** |
+| 平均输出长度 | base | **≥ 1.5×** |
 
-**反直觉但可解释**：给一个反例让模型改，比让它从零写更难（从零写 pass@1 是 0.33）。模型倾向于"只把展示的用例改对"，破坏其余用例。
+三种结局都可写进报告：
 
----
-
-## 3. 调度层结果：有方向，但未达显著
-
-同一套模型（1.5B）、同一批题（149）、同等预算下比较：
-
-| 策略 | AC 率 | 平均 LLM 调用 | 说明 |
-|---|---|---|---|
-| 只提交一次 | 0.121 | 1.00 | 下限 |
-| 固定流程（样例→对拍→修→交） | 0.134 | 4.75 | 花 4.75 倍代价换 +1.3pt |
-| **手写规则**（公开过就交，否则重写） | **0.161** | 4.94 | +4.0pt |
-| "best-of-4"（替换语义） | 0.101 | 4.00 | **比单次还差**，见 §5.2 |
-| Q-learning（从零，800 episode，120 状态） | 0.087 | 1.58 | 塌成"直接提交"，低于单次提交 |
-
-> Q-learning 首轮训练暴露了两个实现问题：`fix` 的采纳条件过松（公开通过率都为 0 时也会替换代码）、
-> 状态空间 2592 对 800 个 episode 过于稀疏。修复后（状态压缩到 120、采纳改为严格提升、ε 衰减放慢）
-> 的重训因时间不足未完成，**这是本项目最主要的未完成项**。
-
-**显著性**：手写规则 vs 只提交一次 = **+4.03pt，95% CI [−0.67, +8.72]**，跨过 0，**不显著**（149 题、二值结果，标准误约 2.4pt；要检出 4pt 需约 600 题）。
+- 长度涨 + 准确率涨 → 机制复现成功；
+- 长度涨 + 准确率不动 → "学会了更长，但没更对"，需分析啰嗦化；
+- 两者都不动 → 小规模 RL 不足以激发推理，需附 KL 与步数证据。
 
 ---
 
-## 4. 诊断：为什么模型层 RL 不动
+## 文档
 
-三条证据同时指向"**优化压力不足**"，而不是方法失效：
-
-| 证据 | 数值 | 含义 |
-|---|---|---|
-| 训练末端 KL | **0.0008** | 策略分布只移动了 0.08% |
-| 训练覆盖 | 120 步 × 8 组 = 960 prompt，训练集 1657 → **0.58 轮** | 连一轮都没跑完 |
-| 行为变化 | 149 题中只有 **7 题**通过、7 题失去通过 | 模型几乎没被改动 |
-
-对照 DeepSeek-R1：同样是 GRPO + 规则奖励，但基座是 671B、RL 阶段消耗的算力高数个数量级。**RL 是放大器，不是老师**——它不能创造模型原本不具备的能力。
-
-### 调度层的诊断
-
-| 现象 | 数值 | 含义 |
-|---|---|---|
-| `fuzz` 生成的测试被判无效 | 89%（逐条验证后降到 27%） | 模型造的断言大多与参考解矛盾 |
-| `fix` 后公开样例通过率 | **1–7%** | 1.5B 照反馈改代码基本无效 |
-| Q 表塌缩 | 85/120 个状态选 `submit` | 由于奖励稀疏 + 每次调用成本，学习到的最优策略是"别用工具" |
+| 文件 | 用途 |
+|---|---|
+| [docs/plan-math-mainline.md](docs/plan-math-mainline.md) | 四天计划、G1–G4 门禁、超参表、报告结构 |
+| [docs/deepseekmath-r1-runbook.md](docs/deepseekmath-r1-runbook.md) | 逐条命令、时间估算、排错表 |
+| [docs/agent-prompt.md](docs/agent-prompt.md) | 给执行 agent 的粘贴式 prompt |
 
 ---
 
-## 5. 经验教训（对复现者最有价值的部分）
-
-### 5.1 评测口径必须锁死
-
-同一个模型、同一批题，"单次提交"在 **T=0.8 / 8 条采样**下是 0.086，在 **T=0.2 / 1 条**下是 **0.121**。如果不做基线校准，会把"温度差异"误读成"工具链提升"。
-
-### 5.2 "多采样"不等于 "best-of-N"
-
-最初的 `resample` 实现是**替换**当前代码，于是"采 4 次再提交"实际提交的是**最后一次**（高温样本），AC 率 0.101，**低于单次提交的 0.121**。
-
-改成**择优**（只有公开样例通过率提升时才替换）后才有意义：
-
-> 采样预算的价值不在于多采几次，而在于**用可验证信号筛选**；没有筛选的多次采样，效果可能还不如一次。
-
-### 5.3 成功判定要来自最终判题
-
-第一版把 `success` 定义为"最后一次工具调用的判定为 AC"，于是 `run_public` / `fix` 通过**公开样例**也会被记为成功，AC 率虚高到 0.141（修正后 0.134）。
-
-### 5.4 SFT 在小数据上会伤害泛化
-
-三次独立尝试（267 条、1657 条、修复任务 800 条）都出现同一现象：
-
-> 训练集 loss 从 0.3 降到 0.1，测试集反而更差。
-
-在样本量千级、单 epoch 的设置下，SFT 学到的更可能是"训练集的具体写法"，而不是"可迁移的解题技能"。
-
----
-
-## 6. 仓库结构
+## 目录
 
 ```
 .
 ├── docs/
-│   ├── 课程设计方案.md         # 早期方案（含编排层设计）
-│   ├── 实验报告.md             # 报告初稿
-│   └── figs/                   # 结果图（模型对照 / 判定分布 / 学习曲线）
+│   ├── plan-math-mainline.md          # 四天计划（执行依据）
+│   ├── deepseekmath-r1-runbook.md     # 操作手册
+│   ├── agent-prompt.md                # 执行 agent 的 prompt
+│   ├── 实验报告.md                     # 报告初稿（代码题版本，待改写）
+│   └── figs/                          # 代码题阶段的结果图
 ├── rl_algo/
-│   ├── env/                    # 沙箱、逐 assert 判定、提示词
-│   ├── data/                   # 拉取、清洗、时间切分
-│   ├── eval/                   # pass@k、基线评测、配对比较
-│   ├── train/                  # SFT、GRPO、奖励函数
-│   ├── orchestration/          # 调度层：工具、环境、策略、训练/评测
-│   └── repair.py               # 修复任务的 prompt 构造
-├── scripts/                    # 数据准备、数据构造、评测对比、分析
-├── data/leetcode_full.jsonl.gz # 完整题库（2641 题，11MB）
-└── tests/                      # 72 项离线单测
+│   ├── math_task.py                   # 答案抽取、归一化、规则奖励
+│   ├── env/ · data/ · eval/ · train/  # 通用基础设施（判题、数据、训练）
+│   ├── orchestration/                 # 调度层（代码题阶段的产物）
+│   └── repair.py                      # 修复任务（代码题阶段的产物）
+├── scripts/
+│   ├── prepare_math_data.py           # GSM8K / MATH → jsonl
+│   ├── eval_math.py                   # 准确率 + 平均输出长度
+│   ├── grpo…（见 rl_algo/train）       # 训练入口
+│   └── …                              # 代码题阶段的数据/评测脚本
+└── tests/                             # 78 项离线单测
 ```
 
 ---
 
-## 7. 复现
+## 附录：代码题阶段的归档
 
-```bash
-git clone https://github.com/Stormth/RL_final_work.git
-cd RL_final_work
-conda create -n rl-algo python=3.11 -y && conda activate rl-algo
-pip install -e ".[dev]" && pytest        # 72 项
+`main` 分支记录了完整的代码题实验（模型层 GRPO/SFT、调度层 Q-learning、修复任务），
+包括 5 组主结果、配对 bootstrap、失败诊断（KL 0.0008 / 0.58 轮训练 / 7 题行为变化）。
 
-python scripts/prepare_data.py --raw data/leetcode_full.jsonl.gz --out data/processed_full
-
-# 模型层基线
-python -m rl_algo.eval.baseline --data data/processed_full/test.jsonl \
-    --model ./models/qwen7b --samples 8 --out results/base-7b
-
-# 调度层对照
-python -m rl_algo.orchestration.run --mode eval --data data/processed_full/test.jsonl \
-    --model ./models/qwen1.5b --policies fixed --script submit --budget 1 --out results/single
-python -m rl_algo.orchestration.run --mode eval --data data/processed_full/test.jsonl \
-    --model ./models/qwen1.5b --policies heuristic --budget 8 --out results/heur
-
-# 显著性
-python scripts/compare_runs.py results/grpo results/base
-```
-
-模型权重不随仓库分发；集群无外网时用 `HF_ENDPOINT=https://hf-mirror.com` 下载。
-
----
-
-## 8. 结论
-
-1. **规模效应远大于 RL 效应**：1.5B → 7B 的 pass@1 提升是 **+24.3pt**，而任何一次 RL/SFT 的变化都在 ±2.5pt 以内且不显著。
-2. **模型层的三次尝试（SFT×3、GRPO×2、修复任务）均未带来可检测增益**，诊断指向优化压力不足（KL 0.0008）与数据规模不足（千级样本）。
-3. **调度层有方向性证据**：手写策略比单次提交高 4pt，但 149 题尚不足以达到统计显著，且学到的 Q 策略未能复现该增益。
-4. **本工作最可靠的产出是一套可复现的评测基础设施**：时间切分防污染、逐 assert 部分通过率、五类判定归因、配对 bootstrap、以及可用于任意模型的调度层框架。
-
-> 如果要继续，最有价值的方向不是继续调 RL 超参，而是**把 SFT 的数据量提升一个数量级**（万级参考解）或**把评测集扩到 600 题以上**——这两件事分别对应"信号不足"和"统计功效不足"两个已定位的瓶颈。
-
----
-
-## 9. 相关工作
-
-[GRPO](https://arxiv.org/abs/2402.03300) · [DeepSeek-R1](https://arxiv.org/abs/2501.12948) · [AlphaCodium](https://github.com/Codium-ai/AlphaCodium) · [LiveCodeBench](https://github.com/janhq/LiveCodeBench) · [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset) · [TRL](https://github.com/huggingface/trl)
+这些数据在报告里作为**附录 A**，用来证明"换题是排除后的选择，不是逃避"。
