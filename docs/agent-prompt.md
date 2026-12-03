@@ -9,6 +9,7 @@
 
 ## 环境
 
+- 仓库：`https://github.com/Stormth/RL_final_work.git`
 - 工作目录：`/work/2026/guotianhang/RL_final_work`
 - 目标分支：`feat/deepseekmath-r1`
 - Python 环境：`conda activate rl-algo`
@@ -16,16 +17,28 @@
 ## 第一步：同步与确认（做完输出结果后停下，等我确认）
 
 ```bash
-cd /work/2026/guotianhang/RL_final_work
-git status --short
-git fetch origin
-git checkout feat/deepseekmath-r1
-git branch --show-current
-ls docs/plan-math-mainline.md docs/deepseekmath-r1-runbook.md
+REPO_URL=https://github.com/Stormth/RL_final_work.git
+DIR=/work/2026/guotianhang/RL_final_work
+
+# 目录不存在就先克隆
+[ -d "$DIR/.git" ] || git clone "$REPO_URL" "$DIR"
+
+cd "$DIR"
+git remote -v                      # 确认 origin 指向上面的 URL
+git remote set-url origin "$REPO_URL"   # 不是就改过来
+
+git status --short                 # 有未提交改动先 git stash
+git fetch origin feat/deepseekmath-r1
+git checkout -B feat/deepseekmath-r1 origin/feat/deepseekmath-r1
+
+git branch --show-current          # 必须是 feat/deepseekmath-r1
+git log --oneline -1               # 应看到 f4ce215 或更新
+ls docs/agent-prompt.md docs/plan-math-mainline.md docs/deepseekmath-r1-runbook.md
 ```
 
-- 若 `git status` 有未提交改动：先 `git stash`，再 checkout；
-- 必须确认分支为 `feat/deepseekmath-r1` 且两份文档存在。
+- 已有本地仓库：上面的 `git remote set-url` 会把 origin 纠正到官方地址；
+- `git checkout -B` 会**重置**本地分支到远端版本——如果本地有独立提交，先 `git stash` 或另开分支；
+- 必须确认分支为 `feat/deepseekmath-r1`，且三份文档都存在。
 
 ## 第二步：阅读后按计划执行
 

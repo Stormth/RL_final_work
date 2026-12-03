@@ -64,9 +64,17 @@
 完整命令见 `docs/deepseekmath-r1-runbook.md`，这里只列顺序与门槛：
 
 ```bash
+# 0. 代码（目录不存在则克隆）
+REPO_URL=https://github.com/Stormth/RL_final_work.git
+DIR=/work/2026/guotianhang/RL_final_work
+[ -d "$DIR/.git" ] || git clone "$REPO_URL" "$DIR"
+cd "$DIR"
+git remote set-url origin "$REPO_URL"
+git fetch origin feat/deepseekmath-r1
+git checkout -B feat/deepseekmath-r1 origin/feat/deepseekmath-r1
+
 # 1. 环境
 conda activate rl-algo
-git fetch origin && git checkout feat/deepseekmath-r1
 export HF_ENDPOINT=https://hf-mirror.com
 export HF_HOME=/work/2026/guotianhang/.cache/huggingface
 export HF_HUB_CACHE=$HF_HOME/hub
