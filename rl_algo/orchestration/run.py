@@ -24,7 +24,7 @@ from typing import Any
 from rl_algo.data.fetch import load_jsonl
 from rl_algo.orchestration.env import ACTIONS, ToolChainEnv
 from rl_algo.orchestration.llm import BaseLLM, FakeLLM, LocalLLM
-from rl_algo.orchestration.policies import Policy, build_policy
+from rl_algo.orchestration.policies import Policy, build_policy, warm_start_qtable
 
 
 def _make_llm(args: argparse.Namespace) -> BaseLLM:
@@ -71,6 +71,10 @@ def train(args: argparse.Namespace) -> int:
         problems = problems[: args.limit]
     llm = _make_llm(args)
     policy = build_policy("qlearning", ToolChainEnv.state_size(), seed=args.seed)
+    policy.alpha = args.alpha
+    if args.warm_start:
+        warm_start_qtable(policy, epsilon=args.warm_epsilon)
+        print(f"已用规则策略热启动 Q 表（ε={policy.epsilon}）", flush=True)
 
     rng = random.Random(args.seed)
     out_dir = Path(args.out)
@@ -169,6 +173,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--episodes", type=int, default=1500)
     parser.add_argument("--epsilon-decay", type=float, default=0.998)
     parser.add_argument("--log-every", type=int, default=25)
+    parser.add_argument("--warm-start", action="store_true", help="用规则策略初始化 Q 表")
+    parser.add_argument("--warm-epsilon", type=float, default=0.1)
+    parser.add_argument("--alpha", type=float, default=0.2, help="Q-learning 学习率")
     # eval 专用
     parser.add_argument("--policies", nargs="+", default=["fixed", "random", "qlearning"])
     parser.add_argument("--qtable", default=None)

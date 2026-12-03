@@ -154,6 +154,31 @@ class QLearning(Policy):
         self.epsilon = payload.get("epsilon", self.epsilon_min)
 
 
+def state_heuristic_action(state: int) -> int:
+    """从紧凑状态反推"人类直觉"动作，用于 Q 表热启动。
+
+    状态编码：难度(2) × 公开通过档(3) × 步数档(5) × 判定档(4)
+    """
+    remainder = state % 60
+    pass_bucket = remainder // 20
+    rest = remainder % 20
+    step_bucket = rest // 4
+    if pass_bucket == 2:
+        return ACTION_TO_ID["submit"]
+    if step_bucket == 0:
+        return ACTION_TO_ID["run_public"]
+    if pass_bucket == 0:
+        return ACTION_TO_ID["resample"]
+    return ACTION_TO_ID["fix"]
+
+
+def warm_start_qtable(policy: "QLearning", *, value: float = 1.0, epsilon: float = 0.2) -> None:
+    """用规则策略初始化 Q 表，并降低探索率。"""
+    for state in range(policy.n_states):
+        policy.q[state][state_heuristic_action(state)] = value
+    policy.epsilon = epsilon
+
+
 def build_policy(
     name: str,
     n_states: int,
