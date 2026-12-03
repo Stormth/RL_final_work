@@ -79,8 +79,9 @@ def _resolve_model(model: str) -> str:
         return str(path)
     # 本地相对路径（如 outputs/repair-sft-merged）不存在时，别去连 HuggingFace：
     # 父目录存在就说明用户本意是本地路径
+    local_prefixes = ("outputs/", "models/", "data/", "runs/", "checkpoints/")
     parent = path.parent
-    if parent != Path(".") and parent.exists():
+    if model.startswith(local_prefixes) or (parent != Path(".") and parent.exists()):
         raise SystemExit(
             f"[错误] 本地路径不存在: {model}\n"
             "  如果是训练产物，确认训练已经结束并完成 --merge；\n"
