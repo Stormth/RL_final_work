@@ -94,7 +94,7 @@ def train(args: argparse.Namespace) -> int:
         dataset = Dataset.from_list(
             [{"prompt": record["prompt"], "gold": record["gold"]} for record in records]
         )
-        print(f"数学任务：{len(records)} 条，奖励 = 正确性 + 格式", flush=True)
+        print(f"数学任务：{len(records)} 条，奖励 = 正确性 + 格式 + 长度", flush=True)
     else:
         suite = build_suite(records, workers=args.workers)
         reward_funcs = suite.funcs(tuple(args.rewards))
@@ -150,22 +150,25 @@ def train(args: argparse.Namespace) -> int:
             print("[warn] 当前 TRL 没有 apply_gdpo，回退为 GRPO", file=sys.stderr)
 
     config = GRPOConfig(**cfg_kwargs)
-    lora = LoraConfig(
-        r=args.lora_r,
-        lora_alpha=args.lora_r * 2,
-        lora_dropout=0.05,
-        bias="none",
-        task_type="CAUSAL_LM",
-        target_modules="all-linear",
-    )
 
     trainer_kwargs: dict[str, Any] = {
         "model": model,
         **trainer_reward_kwargs,
         "args": config,
         "train_dataset": dataset,
-        "peft_config": lora,
     }
+    if args.full_ft:
+        print("[info] full fine-tuning: LoRA disabled", flush=True)
+    else:
+        lora = LoraConfig(
+            r=args.lora_r,
+            lora_alpha=args.lora_r * 2,
+            lora_dropout=0.05,
+            bias="none",
+            task_type="CAUSAL_LM",
+            target_modules="all-linear",
+        )
+        trainer_kwargs["peft_config"] = lora
     if "processing_class" in trainer_params:
         trainer_kwargs["processing_class"] = tokenizer
     else:  # pragma: no cover - 旧版 TRL
@@ -201,6 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-prompt-length", type=int, default=2048)
     parser.add_argument("--max-completion-length", type=int, default=1024)
     parser.add_argument("--lora-r", type=int, default=32)
+    parser.add_argument("--full-ft", action="store_true", help="全参微调（禁用 LoRA）")
     parser.add_argument("--workers", type=int, default=8, help="判题并发数")
     parser.add_argument("--rewards", nargs="+", default=["correct", "pass_ratio", "efficiency"])
     parser.add_argument("--seed", type=int, default=42)

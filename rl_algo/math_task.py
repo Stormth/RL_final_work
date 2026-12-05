@@ -81,7 +81,8 @@ def is_correct(prediction: str, gold: str) -> bool:
 
 
 def has_format(text: str) -> bool:
-    return bool(HASHED.search(text or ""))
+    text = text or ""
+    return bool(HASHED.search(text)) or bool(_extract_boxed(text))
 
 
 def math_rewards() -> list[Any]:
@@ -95,7 +96,11 @@ def math_rewards() -> list[Any]:
     def format_bonus(prompts: list[Any], completions: list[Any], **_: Any) -> list[float]:
         return [0.2 if has_format(str(c)) else 0.0 for c in completions]
 
-    return [correct, format_bonus]
+    def length_bonus(prompts: list[Any], completions: list[Any], **_: Any) -> list[float]:
+        """长度奖励：线性增长到 5000 字符封顶，权重 2.5（强于 correctness，配合 1024 completion 上限）。"""
+        return [2.5 * min(len(str(c)) / 5000.0, 1.0) for c in completions]
+
+    return [correct, format_bonus, length_bonus]
 
 
 def build_math_prompt(question: str, *, has_chat_template: bool) -> Any:

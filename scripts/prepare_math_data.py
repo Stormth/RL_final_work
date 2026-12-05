@@ -39,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default="data/math")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--no-chat", action="store_true", help="基座无 chat template 时用纯文本")
+    parser.add_argument("--no-cot", action="store_true", help="去掉 'Let's think step by step'，降低初始输出长度")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
 
@@ -53,9 +54,21 @@ def main(argv: list[str] | None = None) -> int:
         train_rows = [{"q": r["question"], "gold": _gold_gsm8k(r["answer"])} for r in raw["train"]]
         test_rows = [{"q": r["question"], "gold": _gold_gsm8k(r["answer"])} for r in raw["test"]]
     else:
-        raw = load_dataset("EleutherAI/hendrycks_math", "all")
-        train_rows = [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["train"]]
-        test_rows = [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["test"]]
+        math_configs = [
+            "algebra",
+            "counting_and_probability",
+            "geometry",
+            "intermediate_algebra",
+            "number_theory",
+            "prealgebra",
+            "precalculus",
+        ]
+        train_rows = []
+        test_rows = []
+        for config in math_configs:
+            raw = load_dataset("EleutherAI/hendrycks_math", config)
+            train_rows += [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["train"]]
+            test_rows += [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["test"]]
 
     if args.limit:
         train_rows = train_rows[: args.limit]
@@ -74,13 +87,16 @@ def main(argv: list[str] | None = None) -> int:
                 question = str(row["q"]).strip()
                 if not gold or not question:
                     continue
+                prompt = build_math_prompt(question, has_chat_template=has_chat)
+                if args.no_cot and isinstance(prompt, str):
+                    prompt = prompt.replace(" Let's think step by step.", "")
                 handle.write(
                     json.dumps(
                         {
                             "task_id": f"{args.dataset}-{name}-{index}",
                             "question": question,
                             "gold": gold,
-                            "prompt": build_math_prompt(question, has_chat_template=has_chat),
+                            "prompt": prompt,
                         },
                         ensure_ascii=False,
                     )
