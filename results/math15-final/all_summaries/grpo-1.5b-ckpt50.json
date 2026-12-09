@@ -1,0 +1,46 @@
+{
+  "problems": 149,
+  "samples": 1192,
+  "samples_per_problem": 8.0,
+  "solve_rate": 0.1091,
+  "pass@1": 0.1091,
+  "pass@2": 0.1544,
+  "pass@4": 0.2104,
+  "pass@8": 0.2819,
+  "format_rate": 1.0,
+  "empty_rate": 0.0,
+  "verdicts": {
+    "WA": 714,
+    "RE": 336,
+    "AC": 130,
+    "CE": 9,
+    "TLE": 3
+  },
+  "verdict_rate": {
+    "AC": 0.1091,
+    "WA": 0.599,
+    "RE": 0.2819,
+    "CE": 0.0076,
+    "TLE": 0.0025
+  },
+  "by_difficulty": {
+    "Easy": {
+      "problems": 48,
+      "pass@1": 0.2838541666666667,
+      "samples": 384
+    },
+    "Medium": {
+      "problems": 101,
+      "pass@1": 0.02599009900990099,
+      "samples": 808
+    }
+  },
+  "avg_latency_ms": 813.5,
+  "avg_tokens": 57.1,
+  "avg_code_len": 416.1,
+  "model": "outputs/grpo-1.5b-ckpt50",
+  "backend": "hf",
+  "data": "data/processed_full/test.jsonl",
+  "temperature": 0.8,
+  "generation_seconds": 499.6
+}

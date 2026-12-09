@@ -1,0 +1,138 @@
+diff --git a/rl_algo/math_task.py b/rl_algo/math_task.py
+index 6b06aa8..61978cb 100644
+--- a/rl_algo/math_task.py
++++ b/rl_algo/math_task.py
+@@ -81,7 +81,8 @@ def is_correct(prediction: str, gold: str) -> bool:
+ 
+ 
+ def has_format(text: str) -> bool:
+-    return bool(HASHED.search(text or ""))
++    text = text or ""
++    return bool(HASHED.search(text)) or bool(_extract_boxed(text))
+ 
+ 
+ def math_rewards() -> list[Any]:
+@@ -95,7 +96,11 @@ def math_rewards() -> list[Any]:
+     def format_bonus(prompts: list[Any], completions: list[Any], **_: Any) -> list[float]:
+         return [0.2 if has_format(str(c)) else 0.0 for c in completions]
+ 
+-    return [correct, format_bonus]
++    def length_bonus(prompts: list[Any], completions: list[Any], **_: Any) -> list[float]:
++        """长度奖励：线性增长到 5000 字符封顶，权重 2.5（强于 correctness，配合 1024 completion 上限）。"""
++        return [2.5 * min(len(str(c)) / 5000.0, 1.0) for c in completions]
++
++    return [correct, format_bonus, length_bonus]
+ 
+ 
+ def build_math_prompt(question: str, *, has_chat_template: bool) -> Any:
+diff --git a/rl_algo/train/grpo_single_turn.py b/rl_algo/train/grpo_single_turn.py
+index 7a64fc4..ce229d1 100644
+--- a/rl_algo/train/grpo_single_turn.py
++++ b/rl_algo/train/grpo_single_turn.py
+@@ -94,7 +94,7 @@ def train(args: argparse.Namespace) -> int:
+         dataset = Dataset.from_list(
+             [{"prompt": record["prompt"], "gold": record["gold"]} for record in records]
+         )
+-        print(f"数学任务：{len(records)} 条，奖励 = 正确性 + 格式", flush=True)
++        print(f"数学任务：{len(records)} 条，奖励 = 正确性 + 格式 + 长度", flush=True)
+     else:
+         suite = build_suite(records, workers=args.workers)
+         reward_funcs = suite.funcs(tuple(args.rewards))
+@@ -150,22 +150,25 @@ def train(args: argparse.Namespace) -> int:
+             print("[warn] 当前 TRL 没有 apply_gdpo，回退为 GRPO", file=sys.stderr)
+ 
+     config = GRPOConfig(**cfg_kwargs)
+-    lora = LoraConfig(
+-        r=args.lora_r,
+-        lora_alpha=args.lora_r * 2,
+-        lora_dropout=0.05,
+-        bias="none",
+-        task_type="CAUSAL_LM",
+-        target_modules="all-linear",
+-    )
+ 
+     trainer_kwargs: dict[str, Any] = {
+         "model": model,
+         **trainer_reward_kwargs,
+         "args": config,
+         "train_dataset": dataset,
+-        "peft_config": lora,
+     }
++    if args.full_ft:
++        print("[info] full fine-tuning: LoRA disabled", flush=True)
++    else:
++        lora = LoraConfig(
++            r=args.lora_r,
++            lora_alpha=args.lora_r * 2,
++            lora_dropout=0.05,
++            bias="none",
++            task_type="CAUSAL_LM",
++            target_modules="all-linear",
++        )
++        trainer_kwargs["peft_config"] = lora
+     if "processing_class" in trainer_params:
+         trainer_kwargs["processing_class"] = tokenizer
+     else:  # pragma: no cover - 旧版 TRL
+@@ -201,6 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
+     parser.add_argument("--max-prompt-length", type=int, default=2048)
+     parser.add_argument("--max-completion-length", type=int, default=1024)
+     parser.add_argument("--lora-r", type=int, default=32)
++    parser.add_argument("--full-ft", action="store_true", help="全参微调（禁用 LoRA）")
+     parser.add_argument("--workers", type=int, default=8, help="判题并发数")
+     parser.add_argument("--rewards", nargs="+", default=["correct", "pass_ratio", "efficiency"])
+     parser.add_argument("--seed", type=int, default=42)
+diff --git a/scripts/prepare_math_data.py b/scripts/prepare_math_data.py
+index c9e641d..e395e90 100644
+--- a/scripts/prepare_math_data.py
++++ b/scripts/prepare_math_data.py
+@@ -39,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
+     parser.add_argument("--out", default="data/math")
+     parser.add_argument("--limit", type=int, default=None)
+     parser.add_argument("--no-chat", action="store_true", help="基座无 chat template 时用纯文本")
++    parser.add_argument("--no-cot", action="store_true", help="去掉 'Let's think step by step'，降低初始输出长度")
+     parser.add_argument("--seed", type=int, default=0)
+     args = parser.parse_args(argv)
+ 
+@@ -53,9 +54,21 @@ def main(argv: list[str] | None = None) -> int:
+         train_rows = [{"q": r["question"], "gold": _gold_gsm8k(r["answer"])} for r in raw["train"]]
+         test_rows = [{"q": r["question"], "gold": _gold_gsm8k(r["answer"])} for r in raw["test"]]
+     else:
+-        raw = load_dataset("EleutherAI/hendrycks_math", "all")
+-        train_rows = [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["train"]]
+-        test_rows = [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["test"]]
++        math_configs = [
++            "algebra",
++            "counting_and_probability",
++            "geometry",
++            "intermediate_algebra",
++            "number_theory",
++            "prealgebra",
++            "precalculus",
++        ]
++        train_rows = []
++        test_rows = []
++        for config in math_configs:
++            raw = load_dataset("EleutherAI/hendrycks_math", config)
++            train_rows += [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["train"]]
++            test_rows += [{"q": r["problem"], "gold": _gold_math(r["solution"])} for r in raw["test"]]
+ 
+     if args.limit:
+         train_rows = train_rows[: args.limit]
+@@ -74,13 +87,16 @@ def main(argv: list[str] | None = None) -> int:
+                 question = str(row["q"]).strip()
+                 if not gold or not question:
+                     continue
++                prompt = build_math_prompt(question, has_chat_template=has_chat)
++                if args.no_cot and isinstance(prompt, str):
++                    prompt = prompt.replace(" Let's think step by step.", "")
+                 handle.write(
+                     json.dumps(
+                         {
+                             "task_id": f"{args.dataset}-{name}-{index}",
+                             "question": question,
+                             "gold": gold,
+-                            "prompt": build_math_prompt(question, has_chat_template=has_chat),
++                            "prompt": prompt,
+                         },
+                         ensure_ascii=False,
+                     )

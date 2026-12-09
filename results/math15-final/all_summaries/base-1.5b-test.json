@@ -1,0 +1,46 @@
+{
+  "problems": 144,
+  "samples": 1152,
+  "samples_per_problem": 8.0,
+  "solve_rate": 0.0894,
+  "pass@1": 0.0894,
+  "pass@2": 0.1312,
+  "pass@4": 0.1849,
+  "pass@8": 0.2569,
+  "format_rate": 1.0,
+  "empty_rate": 0.0,
+  "verdicts": {
+    "WA": 657,
+    "RE": 353,
+    "AC": 103,
+    "CE": 37,
+    "TLE": 2
+  },
+  "verdict_rate": {
+    "WA": 0.5703,
+    "CE": 0.0321,
+    "AC": 0.0894,
+    "RE": 0.3064,
+    "TLE": 0.0017
+  },
+  "by_difficulty": {
+    "Easy": {
+      "problems": 47,
+      "pass@1": 0.2154255319148936,
+      "samples": 376
+    },
+    "Medium": {
+      "problems": 97,
+      "pass@1": 0.028350515463917526,
+      "samples": 776
+    }
+  },
+  "avg_latency_ms": 568.3,
+  "avg_tokens": 52.9,
+  "avg_code_len": 437.4,
+  "model": "./models/qwen1.5b",
+  "backend": "hf",
+  "data": "data/processed/test.jsonl",
+  "temperature": 0.8,
+  "generation_seconds": 472.7
+}

@@ -1,0 +1,43 @@
+{
+  "problems": 200,
+  "samples": 200,
+  "samples_per_problem": 1.0,
+  "solve_rate": 0.07,
+  "pass@1": 0.07,
+  "pass@2": 0.07,
+  "pass@4": 0.07,
+  "pass@8": 0.07,
+  "format_rate": 1.0,
+  "empty_rate": 0.0,
+  "verdicts": {
+    "WA": 158,
+    "RE": 28,
+    "AC": 14
+  },
+  "verdict_rate": {
+    "WA": 0.79,
+    "RE": 0.14,
+    "AC": 0.07
+  },
+  "by_difficulty": {
+    "Easy": {
+      "problems": 43,
+      "pass@1": 0.13953488372093023,
+      "samples": 43
+    },
+    "Medium": {
+      "problems": 157,
+      "pass@1": 0.050955414012738856,
+      "samples": 157
+    }
+  },
+  "avg_latency_ms": 734.9,
+  "avg_tokens": 67.3,
+  "avg_code_len": 566.2,
+  "model": "./models/qwen7b",
+  "backend": "hf",
+  "data": "data/repair/test.jsonl",
+  "temperature": 0.0,
+  "cot": false,
+  "generation_seconds": 1136.3
+}

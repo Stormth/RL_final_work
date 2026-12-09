@@ -1,0 +1,12 @@
+{
+  "problems": 149,
+  "budget": 8,
+  "policies": {
+    "heuristic": {
+      "ac_rate": 0.1611,
+      "avg_calls": 4.94,
+      "avg_steps": 7.2,
+      "seconds": 3430.1
+    }
+  }
+}

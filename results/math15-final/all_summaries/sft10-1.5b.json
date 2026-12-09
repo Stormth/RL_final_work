@@ -1,0 +1,46 @@
+{
+  "problems": 149,
+  "samples": 1192,
+  "samples_per_problem": 8.0,
+  "solve_rate": 0.104,
+  "pass@1": 0.104,
+  "pass@2": 0.1448,
+  "pass@4": 0.191,
+  "pass@8": 0.2349,
+  "format_rate": 1.0,
+  "empty_rate": 0.0,
+  "verdicts": {
+    "WA": 708,
+    "RE": 347,
+    "AC": 124,
+    "CE": 12,
+    "TLE": 1
+  },
+  "verdict_rate": {
+    "AC": 0.104,
+    "RE": 0.2911,
+    "WA": 0.594,
+    "CE": 0.0101,
+    "TLE": 0.0008
+  },
+  "by_difficulty": {
+    "Easy": {
+      "problems": 48,
+      "pass@1": 0.2734375,
+      "samples": 384
+    },
+    "Medium": {
+      "problems": 101,
+      "pass@1": 0.023514851485148515,
+      "samples": 808
+    }
+  },
+  "avg_latency_ms": 745.7,
+  "avg_tokens": 55.8,
+  "avg_code_len": 404.4,
+  "model": "outputs/sft10-merged",
+  "backend": "hf",
+  "data": "data/processed_full/test.jsonl",
+  "temperature": 0.8,
+  "generation_seconds": 485.0
+}
