@@ -1,16 +1,16 @@
-# 小规模复现 R1 的推理涌现（DeepSeekMath-7B + GRPO）
+# 小规模复现 R1 的推理涌现（DeepSeekMath-7B / Qwen2.5-Math-1.5B + GRPO）
 
 > 课程设计 · 强化学习 · 2026-12
 > **当前分支 `feat/deepseekmath-r1` = 数学主线。**
 > `main` 分支保留代码题阶段的完整实验归档（负结果），作为本项目的附录 A。
 >
-> 状态：**D1（数据与基线）**，训练计划见 [plan-math-mainline.md](docs/plan-math-mainline.md)
+> 状态：**实验与报告已完成（2026-12-05）**，全部结果见 [实验总报告](docs/math-r1-experiments-report.md) 与 [实验汇总](results/math15-final/all-experiments.md)
 
 ---
 
 ## 这是什么
 
-用 **GRPO + 纯规则奖励**，在 **GSM8K** 上训练 **DeepSeekMath-7B**，复现 R1 论文里最核心的可观测现象：
+用 **GRPO + 纯规则奖励**，在 **GSM8K / MATH** 上训练 **DeepSeekMath-7B（LoRA）** 与 **Qwen2.5-Math-1.5B（全参）**，复现 R1 论文里最核心的可观测现象：
 
 1. **推理长度随训练增长**（R1 的第一信号）；
 2. **答案准确率随之提升**；
@@ -41,16 +41,72 @@
 
 ---
 
-## 当前进度
+## 实验进度
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| D1 | 下载模型、准备 GSM8K、基线 100 题 | ⏳ 进行中 |
-| D1 夜 | 冒烟 30 步 → 正式 150 步 | ⬜ |
-| D2 | 评测 + ckpt 曲线 | ⬜ |
-| D3–D4 | 报告（数学主线 + 代码附录） | ⬜ |
+| D1 | GSM8K 基线 / 冒烟 / 正式训练 | ✅ 完成（G3 长度不涨，停止） |
+| D2 | MATH 7B LoRA 训练 + 评测 | ✅ 完成（+1.5pt，长度平） |
+| D3 | 7B 全参 FSDP 显存探针 | ✅ 完成（可行，group=8 需 8 卡/微批） |
+| D4 | 1.5B 全参 GRPO（无/0.2/1.0/2.5 长度奖励） | ✅ 完成 |
+| D5 | 800 题最终评测 + 报告 + 结果归档 | ✅ 完成 |
 
-排期与门禁详见 [plan-math-mainline.md](docs/plan-math-mainline.md)。
+---
+
+## 实验结果（全部实验）
+
+> 指标：MATH 测试集 `accuracy` 与 `avg_chars`（贪心解码）。详细分析见 [实验总报告](docs/math-r1-experiments-report.md)。
+
+### 评测结果总表
+
+| # | 配置 | 题数 | base acc | 训练后 acc | Δacc | base chars | 训练后 chars | Δchars |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 7B LoRA，MATH | 200 | 0.670 | 0.685 | +1.5pt | 682.2 | 698.0 | +2.3% |
+| 2 | 1.5B 全参，无长度奖励 | 100 | 0.350 | 0.380 | +3.0pt | 1080.9 | 1067.0 | −1.3% |
+| 3 | **1.5B 全参，长度奖励 0.2/3000** | **800** | **0.405** | **0.475** | **+7.0pt** | 1064.5 | 1063.4 | −0.1% |
+| 3b | 长度 0.2/3000 | 300 | 0.420 | 0.460 | +4.0pt | 1018.4 | 1061.0 | +4.2% |
+| 3c | 长度 0.2/3000 | 100 | 0.350 | 0.400 | +5.0pt | 1080.9 | 1178.8 | +9.1% |
+| 4 | 1.5B 全参，长度奖励 1.0/4000 | 300 | 0.420 | 0.440 | +2.0pt | 1018.4 | 1054.7 | +3.6% |
+| 5 | 1.5B 全参，长度奖励 2.5/5000 + 短提示 + 1024 上限 | 300 | 0.460 | 0.470 | +1.0pt | 1019.8 | 1020.0 | +0.0% |
+
+补充基线：
+- GSM8K + DeepSeekMath-7B：基线 **0.82 / 465.3 chars**；训练 50 步长度不涨，按门禁停止。
+- Qwen2.5-Math-1.5B-Instruct：**0.88 / 1117 chars**（>0.85 天花板，改用基座）。
+- Qwen2.5-Math-1.5B 基座：100 题 0.35 / 1080.9；300 题 0.42 / 1018.4；800 题 **0.405 / 1064.5**。
+
+### 统计显著性（McNemar 精确检验）
+
+| 配置 | 净提升题数 | p 值 | 判定 |
+|---|---|---|---|
+| 长度 0.2，800 题 | +56（99 vs 43） | **< 1e-4** | **显著** |
+| 长度 0.2，300 题 | +12（30 vs 18） | 0.111 | 趋势 |
+| 长度 0.2，100 题 | +5（8 vs 3） | 0.227 | 不显著 |
+| 长度 1.0，300 题 | +6 | 0.345 | 不显著 |
+| 长度 2.5，300 题 | +3 | 0.749 | 不显著 |
+| 7B LoRA，200 题 | +3 | 0.607 | 不显著 |
+
+### 训练曲线（mean_length 为 token，首尾 10% 窗口均值）
+
+| 配置 | 步数 | mean_length | reward | clipped |
+|---|---|---|---|---|
+| 7B LoRA GSM8K | 50 | 219.6 → 152.1 | 0.775 → 0.930 | 0.00 |
+| 7B LoRA MATH | 150 | 409.6 → 292.4（−29%） | 0.292 → 0.422 | 0.07 |
+| 1.5B 无长度奖励 | 150 | 472.4 → 461.3（−2%） | 0.337 → 0.513 | 0.18 |
+| 1.5B 长度 0.2 | 150 | 484.5 → 442.9（−9%） | 0.413 → 0.600 | 0.18 |
+| 1.5B 长度 1.0 | 150 | 518.0 → 461.4（−11%） | 0.626 → 0.780 | 0.19 |
+| 1.5B 长度 2.5 + 1024 | 150 | 590.1 → 529.7（−10%） | 1.105 → 1.212 | 0.16 |
+
+所有 1.5B 配置 `reward_std>0` 的步数：无长度奖励 132/150，其余 **150/150**（GRPO 组内信号健康）。
+
+### 结论
+
+1. **准确率提升可复现且显著**：最佳配置 800 题 **0.405 → 0.475（+7.0pt，p<1e-4）**。
+2. **长度涌现未复现**：所有配置评测长度变化 −0.1% ~ +3.6%，远低于 1.5× 目标；训练 token 长度始终震荡无上升。
+3. **加大长度奖励无效**：0.2 → 1.0 → 2.5，评测长度 +0% ~ +4%；强奖励只抬高 reward 与截断率。
+4. **短提示无效**：去掉 "Let's think step by step" 后基座仍输出约 1040 字符。
+5. 当前 TRL 默认 `loss_type=dapo` 已消除长度归一化偏置，长度不涨不是 loss 选择问题。
+
+> 一句话：**RL 学会了更准（+7pt），但没有学会更长（1.00×）。**
 
 ---
 
@@ -86,6 +142,27 @@ python scripts/eval_math.py --data data/math/test.jsonl \
     --limit 200 --out results/math-grpo
 ```
 
+### 实际最佳配置（1.5B 全参，800 题 +7pt）
+
+```bash
+# 1) 下载基座 + 准备 MATH 数据（纯文本 prompt）
+python -c "from huggingface_hub import snapshot_download as d; \
+print(d('Qwen/Qwen2.5-Math-1.5B', local_dir='models/qwen2.5-math-1.5b'))"
+python scripts/prepare_math_data.py --dataset math --no-chat --out data/math-base
+
+# 2) 全参 GRPO 150 步（长度奖励 0.2/3000，代码中已默认）
+python -m rl_algo.train.grpo_single_turn --task math \
+    --data data/math-base/train.jsonl --model ./models/qwen2.5-math-1.5b \
+    --output outputs/r1-15b-len-grpo --full-ft \
+    --group-size 8 --max-steps 150 --lr 5e-6 \
+    --max-prompt-length 512 --max-completion-length 768 --save-steps 50
+
+# 3) 800 题评测（base vs GRPO）
+bash scripts/run_final_eval.sh
+```
+
+> 说明：长度奖励在 `rl_algo/math_task.py` 的 `math_rewards()` 中；论文式对照可把 `length_bonus` 权重改为 0。
+
 ---
 
 ## 判据
@@ -107,6 +184,11 @@ python scripts/eval_math.py --data data/math/test.jsonl \
 
 | 文件 | 用途 |
 |---|---|
+| [docs/math-r1-experiments-report.md](docs/math-r1-experiments-report.md) | **实验总报告**：方法、全部结果、显著性、分析、复现命令 |
+| [results/math15-final/all-experiments.md](results/math15-final/all-experiments.md) | 全部实验汇总表 |
+| [results/math15-final/report.md](results/math15-final/report.md) | 800 题最终对比报告 |
+| [results/math15-final/curves/](results/math15-final/curves/) | 各配置训练曲线 CSV |
+| [results/math15-final-snapshot-20261205-v2.tar.gz](results/math15-final-snapshot-20261205-v2.tar.gz) | 结果快照（逐题样本、日志、代码 diff） |
 | [docs/plan-math-mainline.md](docs/plan-math-mainline.md) | 四天计划、G1–G4 门禁、超参表、报告结构 |
 | [docs/deepseekmath-r1-runbook.md](docs/deepseekmath-r1-runbook.md) | 逐条命令、时间估算、排错表 |
 | [docs/agent-prompt.md](docs/agent-prompt.md) | 给执行 agent 的粘贴式 prompt |
@@ -118,20 +200,24 @@ python scripts/eval_math.py --data data/math/test.jsonl \
 ```
 .
 ├── docs/
+│   ├── math-r1-experiments-report.md  # 实验总报告（本分支主报告）
 │   ├── plan-math-mainline.md          # 四天计划（执行依据）
 │   ├── deepseekmath-r1-runbook.md     # 操作手册
 │   ├── agent-prompt.md                # 执行 agent 的 prompt
-│   ├── 实验报告.md                     # 报告初稿（代码题版本，待改写）
+│   ├── 实验报告.md                     # 报告初稿（代码题版本）
 │   └── figs/                          # 代码题阶段的结果图
+├── results/math15-final/              # 全部实验 summary、曲线、快照说明
 ├── rl_algo/
 │   ├── math_task.py                   # 答案抽取、归一化、规则奖励
 │   ├── env/ · data/ · eval/ · train/  # 通用基础设施（判题、数据、训练）
 │   ├── orchestration/                 # 调度层（代码题阶段的产物）
 │   └── repair.py                      # 修复任务（代码题阶段的产物）
 ├── scripts/
-│   ├── prepare_math_data.py           # GSM8K / MATH → jsonl
+│   ├── prepare_math_data.py           # GSM8K / MATH → jsonl（支持 --no-chat / --no-cot）
 │   ├── eval_math.py                   # 准确率 + 平均输出长度
-│   ├── grpo…（见 rl_algo/train）       # 训练入口
+│   ├── run_final_eval.sh              # 800 题自动评测流水线
+│   ├── final_report.py                # 自动汇总 + McNemar 报告
+│   ├── grpo…（见 rl_algo/train）       # 训练入口（支持 --full-ft）
 │   └── …                              # 代码题阶段的数据/评测脚本
 └── tests/                             # 78 项离线单测
 ```
