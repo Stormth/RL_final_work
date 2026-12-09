@@ -1,0 +1,12 @@
+{
+  "problems": 149,
+  "budget": 1,
+  "policies": {
+    "fixed": {
+      "ac_rate": 0.1208,
+      "avg_calls": 1.0,
+      "avg_steps": 1.0,
+      "seconds": 597.5
+    }
+  }
+}

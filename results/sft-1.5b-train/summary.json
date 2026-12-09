@@ -1,0 +1,48 @@
+{
+  "problems": 267,
+  "samples": 2136,
+  "samples_per_problem": 8.0,
+  "solve_rate": 0.4401,
+  "pass@1": 0.4401,
+  "pass@2": 0.6003,
+  "pass@4": 0.7226,
+  "pass@8": 0.8052,
+  "format_rate": 0.985,
+  "empty_rate": 0.015,
+  "verdicts": {
+    "AC": 940,
+    "WA": 657,
+    "RE": 441,
+    "CE": 62,
+    "EMPTY": 32,
+    "TLE": 4
+  },
+  "verdict_rate": {
+    "AC": 0.4401,
+    "WA": 0.3076,
+    "RE": 0.2065,
+    "TLE": 0.0019,
+    "CE": 0.029,
+    "EMPTY": 0.015
+  },
+  "by_difficulty": {
+    "Easy": {
+      "problems": 80,
+      "pass@1": 0.621875,
+      "samples": 640
+    },
+    "Medium": {
+      "problems": 187,
+      "pass@1": 0.3622994652406417,
+      "samples": 1496
+    }
+  },
+  "avg_latency_ms": 575.7,
+  "avg_tokens": 59.4,
+  "avg_code_len": 440.9,
+  "model": "outputs/sft-merged",
+  "backend": "hf",
+  "data": "data/processed/train.jsonl",
+  "temperature": 0.8,
+  "generation_seconds": 1323.2
+}

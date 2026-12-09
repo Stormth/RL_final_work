@@ -1,0 +1,44 @@
+{
+  "problems": 149,
+  "samples": 1192,
+  "samples_per_problem": 8.0,
+  "solve_rate": 0.3171,
+  "pass@1": 0.3171,
+  "pass@2": 0.3948,
+  "pass@4": 0.4727,
+  "pass@8": 0.5436,
+  "format_rate": 1.0,
+  "empty_rate": 0.0,
+  "verdicts": {
+    "WA": 610,
+    "AC": 378,
+    "RE": 201,
+    "CE": 3
+  },
+  "verdict_rate": {
+    "RE": 0.1686,
+    "AC": 0.3171,
+    "WA": 0.5117,
+    "CE": 0.0025
+  },
+  "by_difficulty": {
+    "Easy": {
+      "problems": 48,
+      "pass@1": 0.5364583333333334,
+      "samples": 384
+    },
+    "Medium": {
+      "problems": 101,
+      "pass@1": 0.21287128712871287,
+      "samples": 808
+    }
+  },
+  "avg_latency_ms": 754.4,
+  "avg_tokens": 58.4,
+  "avg_code_len": 493.0,
+  "model": "outputs/grpo-7b-merged",
+  "backend": "hf",
+  "data": "data/processed_full/test.jsonl",
+  "temperature": 0.8,
+  "generation_seconds": 889.3
+}

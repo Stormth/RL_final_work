@@ -1,0 +1,12 @@
+{
+  "problems": 149,
+  "budget": 8,
+  "policies": {
+    "qlearning": {
+      "ac_rate": 0.0872,
+      "avg_calls": 1.58,
+      "avg_steps": 7.4,
+      "seconds": 1210.7
+    }
+  }
+}
