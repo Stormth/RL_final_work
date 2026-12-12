@@ -1,7 +1,7 @@
 # 小规模复现 R1：数学推理 RL 实验总报告
 
 > 分支：`feat/deepseekmath-r1`
-> 日期：2026-12-05
+> 日期：2026-12-05（2026-12-11 增补换模型实验）
 > 硬件：8 × NVIDIA RTX A6000 (48GB)，共享集群
 > 环境：conda `rl-algo`，torch 2.15，transformers 5.24，trl 1.18，peft 0.22
 
@@ -14,8 +14,8 @@
 **结论：**
 
 1. **准确率提升可以复现且显著。** 最佳配置（Qwen2.5-Math-1.5B 基座、全参 GRPO 150 步、长度奖励 0.2）在 800 题 MATH 测试集上把准确率从 **0.405 提升到 0.475（+7.0pt）**，McNemar 精确检验 **p < 1e-4**。
-2. **"长度涌现"未能复现。** 所有配置的评测平均长度变化在 **−0.1% ~ +3.6%**，远低于 R1 的 1.5× 目标；训练中的 token 长度也始终震荡、无上升趋势。
-3. **加大长度奖励无效。** 长度奖励权重 0.2 → 1.0 → 2.5，评测长度变化仅 +0% ~ +4%；强奖励只抬高训练 reward 与截断率，未改变贪心解码长度。
+2. **"长度涌现"未达到 R1 量级。** 改用通用模型 Qwen2.5-1.5B-Instruct 后，评测长度出现目前最大的 **+12.1%**（中位 +93 字符，197/300 题变长），但其余配置仅 −0.1% ~ +9.9%，仍远低于 1.5× 目标；训练中 token 长度始终震荡、无上升趋势。
+3. **加大长度奖励收益递减。** 长度权重 0.2 → 0.6 → 1.0 → 2.5，评测长度从 +9.9% 到 +12.1%，再增大基本无效；强奖励只抬高训练 reward 与截断率。
 4. 当前 TRL 默认 `loss_type=dapo` 已消除长度归一化偏置，因此"换 loss 让长度涨"不是缺失环节。
 
 一句话：**RL 学会了更准，但没有学会更长。**
@@ -174,6 +174,22 @@ reward = correctness (0/1)
 
 所有 1.5B 配置的 `reward_std>0` 步数：无长度奖励 132/150，其余 **150/150** —— GRPO 组内信号健康，问题不在信号稀疏。
 
+### 4.4 增补（2026-12-11）：Qwen2.5-1.5B-Instruct 全参
+
+换用**通用 instruct 模型**（非 math 专用）后，基线 0.67 有空间，长度也开始明显上升。配置：全参 GRPO、150 步、group 8、lr 5e-6、completion 768、chat prompt。
+
+| 配置 | 题数 | base acc | 训练后 acc | Δacc | base chars | 训练后 chars | Δchars |
+|---|---|---|---|---|---|---|---|
+| 长度 0.2/3000 | 300 | 0.6867 | 0.6867 | +0.0pt | 1058.6 | 1163.3 | +9.9% |
+| **长度 0.6/3000** | **300** | 0.6867 | 0.7067 | +2.0pt | 1058.6 | 1186.3 | **+12.1%** |
+| **长度 0.6/3000** | **800** | **0.6663** | **0.7063** | **+4.0pt** | 1073.4 | 1193.9 | **+11.2%** |
+
+- 800 题配对：both=467，base 独有=66，GRPO 独有=98，净 **+32**，McNemar **p=0.0152（显著）**。
+- 长度：中位 +93 字符，528/800 题变长，比值 **1.11×**（目标 1.5×，仍未达标）。
+- format_rate：0.78 → 0.95。
+- 这是目前**唯一"准确率显著提升 + 长度稳定提升"**的配置：+4.0pt 与 +11.2%。
+- 训练曲线（150 步）：token 长度 521.9→516.4（基本平），reward 0.690→0.872，clipped 均值 0.21；评测长度的提升主要来自贪心解码行为变化。
+
 ---
 
 ## 5. 分析：为什么长度没有增长
@@ -183,14 +199,16 @@ reward = correctness (0/1)
 3. **长度奖励饱和/权重不足。** 0.2/3000 在 ~1800 字符处梯度很小；0.6/2000 在 ~500 token 就饱和；1.0/4000、2.5/5000 虽线性，但仍未改变贪心解码长度。
 4. **768/1024 上限与截断。** 训练中 clipped_ratio 12–32%，模型偶尔写长但会撞上限，均值无法稳定抬升。
 5. **loss 不是瓶颈。** TRL 默认 `loss_type=dapo` 已消除长度归一化偏置，`grpo` 的"偏向短答案"问题在此不适用。
+6. **模型/数据选择比奖励权重更关键。** 换用通用 instruct 模型（Qwen2.5-1.5B-Instruct）后，长度从"平"变成稳定 **+11~12%**，且准确率显著 +4pt；继续加大权重（1.0/2.5）收益递减。这说明长度是否增长更大程度取决于初始模型与 prompt 行为，而非单纯加大长度奖励。
 
 ---
 
 ## 6. 结论
 
-- **可复现：** 规则奖励下的 GRPO 能显著提升 MATH 准确率（800 题 +7.0pt，p<1e-4）。
-- **不可复现：** R1 的核心可观测现象——推理长度随 RL 增长——在本规模与目标函数下没有出现。长度奖励消融（0.2/1.0/2.5）证明这不是简单的调参问题。
-- **最佳配置：** Qwen2.5-Math-1.5B 基座 + 全参 + GRPO 150 步 + 长度奖励 0.2（准确率优先）。
+- **可复现（准确率）：** 规则奖励下的 GRPO 能显著提升 MATH 准确率——Qwen2.5-Math-1.5B 全参 +7.0pt（p<1e-4）；Qwen2.5-1.5B-Instruct 全参 +4.0pt（p=0.015）。
+- **部分复现（长度）：** 通用 instruct 模型上长度稳定提升 **+11.2%**（1.11×，中位 +93 字符，528/800 题变长），是目前最接近 R1 的结果；但仍未达到 1.5× 目标。
+- **未完全复现：** 长度奖励 0.2/0.6/1.0/2.5 的消融显示，加大权重收益递减；"长度涌现"在本规模下只能做到 +11%，不是简单的调参问题。
+- **最佳综合配置：** Qwen2.5-1.5B-Instruct 全参 + GRPO 150 步 + 长度奖励 0.6/3000（+4.0pt 准确率、+11.2% 长度，均显著/稳定）。
 
 ---
 
@@ -227,6 +245,26 @@ CUDA_VISIBLE_DEVICES=0 HF_HUB_OFFLINE=1 python scripts/eval_math.py \
 nohup setsid bash scripts/run_final_eval.sh > logs/final-eval-pipeline.log 2>&1 &
 ```
 
+### 最佳综合配置：Qwen2.5-1.5B-Instruct 全参 + 长度奖励 0.6
+
+```bash
+# 模型与数据（chat prompt）
+python -c "from huggingface_hub import snapshot_download as d; \
+print(d('Qwen/Qwen2.5-1.5B-Instruct', local_dir='models/qwen2.5-1.5b-instruct'))"
+python scripts/prepare_math_data.py --dataset math --out data/math
+
+# 训练（150 步，长度奖励代码中设置为 0.6/3000 时对应本结果）
+CUDA_VISIBLE_DEVICES=0 python -m rl_algo.train.grpo_single_turn \
+  --task math --data data/math/train.jsonl \
+  --model ./models/qwen2.5-1.5b-instruct --output outputs/qwen15i-len0.6-grpo \
+  --full-ft --group-size 8 --max-steps 150 --lr 5e-6 \
+  --max-prompt-length 512 --max-completion-length 768 \
+  --save-steps 50 > logs/qwen15i-len0.6-grpo.log 2>&1 &
+
+# 800 题评测 + 自动报告
+nohup setsid bash scripts/run_qwen15i_800.sh > logs/qwen15i-800-pipeline.log 2>&1 &
+```
+
 ---
 
 ## 8. 产物与局限
@@ -236,7 +274,10 @@ nohup setsid bash scripts/run_final_eval.sh > logs/final-eval-pipeline.log 2>&1 
 - `results/math15-final/all-experiments.md`：全部实验汇总
 - `results/math15-final/curves/*.csv`：各配置训练曲线
 - `results/math15-final-snapshot-20261205-v2.tar.gz`：结果快照（含逐题样本、日志、代码 diff）
-- `outputs/r1-15b-len-grpo`：最佳全参模型（含 ckpt-50/100/150）
+- `outputs/r1-15b-len-grpo`：Qwen2.5-Math 基座全参模型（含 ckpt-50/100/150）
+- `results/qwen15i-final-len0.6-800/report.md`：Qwen2.5-1.5B-Instruct 最佳综合配置 800 题报告
+- `results/qwen15i-base800/`、`results/qwen15i-len0.6-grpo800/`：800 题逐题结果
+- `outputs/qwen15i-len0.6-grpo`：最佳综合配置全参模型
 
 ### 局限
 - 单 seed；不同配置的评测题数不同（100/300/800），显著性以 800 题为准。

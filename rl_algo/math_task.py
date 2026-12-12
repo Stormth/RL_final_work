@@ -97,8 +97,8 @@ def math_rewards() -> list[Any]:
         return [0.2 if has_format(str(c)) else 0.0 for c in completions]
 
     def length_bonus(prompts: list[Any], completions: list[Any], **_: Any) -> list[float]:
-        """长度奖励：线性增长到 5000 字符封顶，权重 2.5（强于 correctness，配合 1024 completion 上限）。"""
-        return [2.5 * min(len(str(c)) / 5000.0, 1.0) for c in completions]
+        """长度奖励：线性增长到 5000 字符封顶，权重 1.0（300 步加强实验）。"""
+        return [1.0 * min(len(str(c)) / 5000.0, 1.0) for c in completions]
 
     return [correct, format_bonus, length_bonus]
 

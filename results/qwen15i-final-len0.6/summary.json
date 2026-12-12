@@ -1,0 +1,32 @@
+{
+  "n": 300,
+  "base_accuracy": 0.6867,
+  "grpo_accuracy": 0.7067,
+  "accuracy_delta_pt": 2.0,
+  "base_avg_chars": 1058.6,
+  "grpo_avg_chars": 1186.3,
+  "avg_chars_delta_pct": 12.06,
+  "paired_both": 179,
+  "paired_base_only": 27,
+  "paired_grpo_only": 33,
+  "paired_net": 6,
+  "mcnemar_p": 0.518958,
+  "chars_median_delta": 93,
+  "chars_grew_ratio": 0.657,
+  "base_summary": {
+    "problems": 300,
+    "accuracy": 0.6867,
+    "format_rate": 0.7533,
+    "avg_chars": 1058.6,
+    "temperature": 0.0,
+    "seconds": 4049.3
+  },
+  "grpo_summary": {
+    "problems": 300,
+    "accuracy": 0.7067,
+    "format_rate": 0.9467,
+    "avg_chars": 1186.3,
+    "temperature": 0.0,
+    "seconds": 4411.5
+  }
+}
