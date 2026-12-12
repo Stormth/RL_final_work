@@ -15,6 +15,8 @@ export HF_HUB_DISABLE_XET=1
 export HF_HUB_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+export MATH_LENGTH_WEIGHT=1.0
+export MATH_LENGTH_CAP=5000
 
 OUTDIR=results/qwen15i-final-len1.0-300
 mkdir -p "$OUTDIR" logs

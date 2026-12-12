@@ -10,9 +10,14 @@
 
 from __future__ import annotations
 
+import os
 import re
 from fractions import Fraction
 from typing import Any
+
+# 长度奖励可通过环境变量配置（默认 = 最佳综合配置 len1.0/5000）
+LENGTH_WEIGHT = float(os.environ.get("MATH_LENGTH_WEIGHT", "1.0"))
+LENGTH_CAP = float(os.environ.get("MATH_LENGTH_CAP", "5000"))
 
 _BOXED = "\\boxed{"
 FRAC = re.compile(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}")
@@ -97,8 +102,8 @@ def math_rewards() -> list[Any]:
         return [0.2 if has_format(str(c)) else 0.0 for c in completions]
 
     def length_bonus(prompts: list[Any], completions: list[Any], **_: Any) -> list[float]:
-        """长度奖励：线性增长到 5000 字符封顶，权重 1.0（300 步加强实验）。"""
-        return [1.0 * min(len(str(c)) / 5000.0, 1.0) for c in completions]
+        """长度奖励：权重/上限由 MATH_LENGTH_WEIGHT、MATH_LENGTH_CAP 控制。"""
+        return [LENGTH_WEIGHT * min(len(str(c)) / LENGTH_CAP, 1.0) for c in completions]
 
     return [correct, format_bonus, length_bonus]
 
