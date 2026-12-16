@@ -238,6 +238,27 @@ bash scripts/run_final_eval.sh
 
 > 说明：长度奖励在 `rl_algo/math_task.py` 的 `math_rewards()` 中；论文式对照可把 `length_bonus` 权重改为 0。
 
+### 演示 1.5B 的推理过程
+
+`scripts/demo_reasoning.py` 会流式打印模型推理过程，并对比 base 与 GRPO 训练后的答案/长度：
+
+```bash
+# 默认：题目 #45（base 答错、GRPO 答对）
+CUDA_VISIBLE_DEVICES=0 python scripts/demo_reasoning.py
+
+# 指定题号 / 自定义题目
+CUDA_VISIBLE_DEVICES=0 python scripts/demo_reasoning.py --index 77
+CUDA_VISIBLE_DEVICES=0 python scripts/demo_reasoning.py \
+    --question "What is 2^10?" --gold 1024
+
+# 只看训练后模型 / 采样 / 关闭流式
+CUDA_VISIBLE_DEVICES=0 python scripts/demo_reasoning.py --only grpo
+CUDA_VISIBLE_DEVICES=0 python scripts/demo_reasoning.py --temperature 0.7 --max-new-tokens 768
+CUDA_VISIBLE_DEVICES=0 python scripts/demo_reasoning.py --no-stream
+```
+
+默认对比 `models/qwen2.5-1.5b-instruct` 与 `outputs/qwen15i-len1.0-300`，输出每题的正确性、字符数、token 数、抽取答案与格式判别。
+
 ---
 
 ## 判据
@@ -290,6 +311,7 @@ bash scripts/run_final_eval.sh
 ├── scripts/
 │   ├── prepare_math_data.py           # GSM8K / MATH → jsonl（支持 --no-chat / --no-cot）
 │   ├── eval_math.py                   # 准确率 + 平均输出长度
+│   ├── demo_reasoning.py              # 流式演示 1.5B 推理过程（base vs GRPO）
 │   ├── run_final_eval.sh              # 800 题自动评测流水线
 │   ├── final_report.py                # 自动汇总 + McNemar 报告
 │   ├── grpo…（见 rl_algo/train）       # 训练入口（支持 --full-ft）
